@@ -6,19 +6,25 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
- * The version the caller read, taken from the request rather than from an argument.
+ * The version of the entity the caller was looking at when it decided to change it, read from
+ * the standard conditional-request header.
  * <p>
- * The contract documents this header as required on every write, so an absent one is a bad
- * request and not a write without a precondition. Allowing it to be optional would mean the
- * safest callers are the ones that send it, which is the wrong way round.
+ * A bean rather than a static call, so that the operations which need a precondition receive one
+ * instead of reaching for it. There is no interface, because there is one implementation and one
+ * caller, both in this module: a second transport for a precondition is not something this
+ * project has, and an abstraction with one case is a line nobody can delete later.
+ * <p>
+ * The contract documents the header as required on every write, so an absent one is a bad request
+ * rather than a write without a precondition. Treating it as optional would mean the callers that
+ * send it are the only ones at risk of a 409, which is the wrong way round.
  */
-public final class IfMatch {
+public class IfMatchVersionProvider {
 
-    private IfMatch() {
-        // Static
-    }
-
-    public static int required() {
+    /**
+     * @return the version the caller read
+     * @throws ValidationException when the request carries none, or one that is not a version
+     */
+    public int getExpected() {
         if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) {
             throw new IllegalStateException("There is no current request");
         }

@@ -10,7 +10,7 @@ import com.pe.advanced.api.rest.secured.product.ProductsRestService;
 import com.pe.advanced.bl.service.ProductsService;
 import com.pe.advanced.domain.requester.CurrentRequesterProvider;
 import com.pe.advanced.spring.rest.v1.AbstractRestServiceImpl;
-import com.pe.advanced.spring.rest.v1.precondition.IfMatch;
+import com.pe.advanced.spring.rest.v1.precondition.IfMatchVersionProvider;
 import com.pe.advanced.spring.transformers.product.NewProductTransformer;
 import com.pe.advanced.spring.transformers.product.ProductStatusTransformer;
 import com.pe.advanced.spring.transformers.product.ProductTransformer;
@@ -32,8 +32,12 @@ import java.util.UUID;
 @RestController
 public class ProductsRestServiceImpl extends AbstractRestServiceImpl<ProductsService> implements ProductsRestService {
 
-    public ProductsRestServiceImpl(ProductsService serviceWorker, CurrentRequesterProvider currentRequesterProvider) {
-        super(serviceWorker, currentRequesterProvider);
+    public ProductsRestServiceImpl(
+            ProductsService serviceWorker,
+            CurrentRequesterProvider currentRequesterProvider,
+            IfMatchVersionProvider expectedVersionProvider
+    ) {
+        super(serviceWorker, currentRequesterProvider, expectedVersionProvider);
     }
 
     @Override
@@ -52,7 +56,7 @@ public class ProductsRestServiceImpl extends AbstractRestServiceImpl<ProductsSer
     @Override
     public ProductDto changeStatus(UUID id, ProductStatusDto statusDto) {
         final var status = ProductStatusTransformer.instance.createInput(statusDto);
-        final var product = getServiceWorker().changeStatus(id, status, currentRequesterId(), IfMatch.required());
+        final var product = getServiceWorker().changeStatus(id, status, currentRequesterId(), expectedVersion());
         return ProductTransformer.instance.createOutput(product);
     }
 
@@ -66,7 +70,7 @@ public class ProductsRestServiceImpl extends AbstractRestServiceImpl<ProductsSer
     @Override
     public ProductDto update(UUID id, UpdateProductDto updateProductDto) {
         final var updateProduct = UpdateProductTransformer.instance.createOutput(updateProductDto);
-        final var product = getServiceWorker().update(id, updateProduct, currentRequesterId(), IfMatch.required());
+        final var product = getServiceWorker().update(id, updateProduct, currentRequesterId(), expectedVersion());
         return ProductTransformer.instance.createOutput(product);
     }
 

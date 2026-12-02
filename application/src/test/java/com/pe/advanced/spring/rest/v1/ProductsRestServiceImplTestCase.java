@@ -14,6 +14,7 @@ import com.pe.advanced.domain.product.Product;
 import com.pe.advanced.domain.product.ProductStatus;
 import com.pe.advanced.spring.exception.GeneralExceptionHandler;
 import com.pe.advanced.spring.requester.RequesterContextProvider;
+import com.pe.advanced.spring.rest.v1.precondition.IfMatchVersionProvider;
 import com.pe.advanced.spring.rest.v1.secured.ProductsRestServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,7 +66,7 @@ class ProductsRestServiceImplTestCase {
     void setUp() {
         this.productsService = mock(ProductsService.class);
         this.mockMvc = MockMvcBuilders
-                .standaloneSetup(new ProductsRestServiceImpl(productsService, new RequesterContextProvider()))
+                .standaloneSetup(new ProductsRestServiceImpl(productsService, new RequesterContextProvider(), new IfMatchVersionProvider()))
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(JsonMapperSingleton.instance.getJsonMapper()))
                 .setControllerAdvice(new GeneralExceptionHandler())
                 .build();

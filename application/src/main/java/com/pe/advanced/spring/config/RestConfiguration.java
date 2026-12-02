@@ -5,6 +5,7 @@ import com.pe.advanced.bl.service.ProductsService;
 import com.pe.advanced.domain.requester.CurrentRequesterProvider;
 import com.pe.advanced.spring.exception.GeneralExceptionHandler;
 import com.pe.advanced.spring.requester.RequesterContextProvider;
+import com.pe.advanced.spring.rest.v1.precondition.IfMatchVersionProvider;
 import com.pe.advanced.spring.rest.v1.pub.ProductsFilteringRestServiceImpl;
 import com.pe.advanced.spring.rest.v1.secured.ProductsRestServiceImpl;
 import org.springframework.context.annotation.Bean;
@@ -37,8 +38,17 @@ public class RestConfiguration {
     }
 
     @Bean
-    public ProductsRestServiceImpl productsRestService(ProductsService productsService, CurrentRequesterProvider currentRequesterProvider) {
-        return new ProductsRestServiceImpl(productsService, currentRequesterProvider);
+    public IfMatchVersionProvider ifMatchVersionProvider() {
+        return new IfMatchVersionProvider();
+    }
+
+    @Bean
+    public ProductsRestServiceImpl productsRestService(
+            ProductsService productsService,
+            CurrentRequesterProvider currentRequesterProvider,
+            IfMatchVersionProvider expectedVersionProvider
+    ) {
+        return new ProductsRestServiceImpl(productsService, currentRequesterProvider, expectedVersionProvider);
     }
 
     @Bean
