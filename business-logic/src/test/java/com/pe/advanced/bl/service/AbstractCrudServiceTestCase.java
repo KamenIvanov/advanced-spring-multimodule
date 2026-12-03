@@ -22,9 +22,10 @@ public abstract class AbstractCrudServiceTestCase<
         > extends AbstractServiceTestCase {
 
     @Test
-    void create_WhenRequesterIdIsNull_ShouldThrowAuthenticationException() {
+    void create_WhenThereIsNoIdentifiedCaller_ShouldThrowAuthenticationException() {
         final NewDomain newDomain = createValidNewDomain();
-        assertThrows(AuthenticationException.class, () -> getService().create(newDomain, null));
+        withoutAnIdentifiedCaller();
+        assertThrows(AuthenticationException.class, () -> getService().create(newDomain));
         verifyNoInteractions(getMockDao());
     }
 
@@ -35,7 +36,7 @@ public abstract class AbstractCrudServiceTestCase<
 
         when(getMockDao().create(any())).thenAnswer(invocation -> withId(invocation.getArgument(0), assignedId));
 
-        final Domain result = getService().create(newDomain, requesterId);
+        final Domain result = getService().create(newDomain);
 
         final ArgumentCaptor<Domain> captor = ArgumentCaptor.captor();
         verify(getMockDao(), times(1)).create(captor.capture());
@@ -50,16 +51,17 @@ public abstract class AbstractCrudServiceTestCase<
     }
 
     @Test
-    void update_WhenRequesterIdIsNull_ShouldThrowAuthenticationException() {
+    void update_WhenThereIsNoIdentifiedCaller_ShouldThrowAuthenticationException() {
         final UpdateDomain updateDomain = createUpdateDomain();
-        assertThrows(AuthenticationException.class, () -> getService().update(UUID.randomUUID(), updateDomain, null, null));
+        withoutAnIdentifiedCaller();
+        assertThrows(AuthenticationException.class, () -> getService().update(UUID.randomUUID(), updateDomain, null));
         verifyNoInteractions(getMockDao());
     }
 
     @Test
     void update_WhenEntityIdIsNull_ShouldThrowNotFoundException() {
         final UpdateDomain updateDomain = createUpdateDomain();
-        assertThrows(NotFoundException.class, () -> getService().update(null, updateDomain, requesterId, null));
+        assertThrows(NotFoundException.class, () -> getService().update(null, updateDomain, null));
         verify(getMockDao(), never()).update(any(), any());
     }
 
@@ -69,7 +71,7 @@ public abstract class AbstractCrudServiceTestCase<
         final UpdateDomain updateDomain = createUpdateDomain();
 
         when(getMockDao().loadById(missingId)).thenReturn(null);
-        assertThrows(NotFoundException.class, () -> getService().update(missingId, updateDomain, requesterId, null));
+        assertThrows(NotFoundException.class, () -> getService().update(missingId, updateDomain, null));
         verify(getMockDao(), never()).update(any(), any());
     }
 
@@ -79,7 +81,7 @@ public abstract class AbstractCrudServiceTestCase<
         final UpdateDomain updateDomain = createUpdateDomain();
 
         when(getMockDao().loadById(existingDomain.getId())).thenReturn(existingDomain);
-        assertThrows(AuthorizationException.class, () -> getService().update(existingDomain.getId(), updateDomain, requesterId, null));
+        assertThrows(AuthorizationException.class, () -> getService().update(existingDomain.getId(), updateDomain, null));
         verify(getMockDao(), never()).update(any(), any());
     }
 
@@ -91,7 +93,7 @@ public abstract class AbstractCrudServiceTestCase<
         when(getMockDao().loadById(existingDomain.getId())).thenReturn(existingDomain);
         when(getMockDao().update(any(), any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        final Domain result = getService().update(existingDomain.getId(), updateDomain, requesterId, null);
+        final Domain result = getService().update(existingDomain.getId(), updateDomain, null);
 
         final ArgumentCaptor<Domain> captor = ArgumentCaptor.captor();
         verify(getMockDao(), times(1)).update(captor.capture(), any());
@@ -107,8 +109,9 @@ public abstract class AbstractCrudServiceTestCase<
     }
 
     @Test
-    void loadById_WhenRequesterIdIsNull_ShouldThrowAuthenticationException() {
-        assertThrows(AuthenticationException.class, () -> getService().loadById(UUID.randomUUID(), null));
+    void loadById_WhenThereIsNoIdentifiedCaller_ShouldThrowAuthenticationException() {
+        withoutAnIdentifiedCaller();
+        assertThrows(AuthenticationException.class, () -> getService().loadById(UUID.randomUUID()));
         verifyNoInteractions(getMockDao());
     }
 
@@ -116,7 +119,7 @@ public abstract class AbstractCrudServiceTestCase<
     void loadById_WhenEntityDoesNotExist_ShouldThrowNotFoundException() {
         final UUID randomId = UUID.randomUUID();
         when(getMockDao().loadById(randomId)).thenReturn(null);
-        assertThrows(NotFoundException.class, () -> getService().loadById(randomId, requesterId));
+        assertThrows(NotFoundException.class, () -> getService().loadById(randomId));
     }
 
     @Test
@@ -124,7 +127,7 @@ public abstract class AbstractCrudServiceTestCase<
         final Domain existingDomain = persistedEntity(requesterId);
         when(getMockDao().loadById(existingDomain.getId())).thenReturn(existingDomain);
 
-        final Domain result = getService().loadById(existingDomain.getId(), requesterId);
+        final Domain result = getService().loadById(existingDomain.getId());
         assertEquals(existingDomain.getId(), result.getId());
         verify(getMockDao(), times(1)).loadById(existingDomain.getId());
     }
@@ -133,12 +136,13 @@ public abstract class AbstractCrudServiceTestCase<
     void loadById_WhenRequesterIsNotOwner_ShouldThrowAuthorizationException() {
         final Domain existingEntity = persistedEntity(alternativeRequesterId);
         when(getMockDao().loadById(existingEntity.getId())).thenReturn(existingEntity);
-        assertThrows(AuthorizationException.class, () -> getService().loadById(existingEntity.getId(), requesterId));
+        assertThrows(AuthorizationException.class, () -> getService().loadById(existingEntity.getId()));
     }
 
     @Test
-    void delete_WhenRequesterIdIsNull_ShouldThrowAuthenticationException() {
-        assertThrows(AuthenticationException.class, () -> getService().delete(UUID.randomUUID(), null));
+    void delete_WhenThereIsNoIdentifiedCaller_ShouldThrowAuthenticationException() {
+        withoutAnIdentifiedCaller();
+        assertThrows(AuthenticationException.class, () -> getService().delete(UUID.randomUUID()));
         verifyNoInteractions(getMockDao());
     }
 
@@ -147,7 +151,7 @@ public abstract class AbstractCrudServiceTestCase<
         final UUID randomId = UUID.randomUUID();
         when(getMockDao().loadById(randomId)).thenReturn(null);
 
-        assertDoesNotThrow(() -> getService().delete(randomId, requesterId));
+        assertDoesNotThrow(() -> getService().delete(randomId));
 
         verify(getMockDao(), times(1)).loadById(randomId);
         verify(getMockDao(), never()).delete(any());
@@ -158,7 +162,7 @@ public abstract class AbstractCrudServiceTestCase<
         final Domain existingEntity = persistedEntity(requesterId);
         when(getMockDao().loadById(existingEntity.getId())).thenReturn(existingEntity);
 
-        getService().delete(existingEntity.getId(), requesterId);
+        getService().delete(existingEntity.getId());
         verify(getMockDao(), times(1)).delete(existingEntity);
     }
 
@@ -167,7 +171,7 @@ public abstract class AbstractCrudServiceTestCase<
         final Domain existingEntity = persistedEntity(alternativeRequesterId);
         when(getMockDao().loadById(existingEntity.getId())).thenReturn(existingEntity);
 
-        assertThrows(AuthorizationException.class, () -> getService().delete(existingEntity.getId(), requesterId));
+        assertThrows(AuthorizationException.class, () -> getService().delete(existingEntity.getId()));
         verify(getMockDao(), never()).delete(any());
     }
 

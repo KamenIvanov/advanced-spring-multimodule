@@ -9,10 +9,10 @@ import com.pe.advanced.dao.api.product.ProductAssignmentInfo;
 import com.pe.advanced.dao.api.product.ProductDao;
 import com.pe.advanced.domain.category.CategoryAssignment;
 import com.pe.advanced.domain.category.CategoryStatus;
-import com.pe.advanced.domain.exceptions.AuthenticationException;
 import com.pe.advanced.domain.exceptions.AuthorizationException;
 import com.pe.advanced.domain.exceptions.ConflictException;
 import com.pe.advanced.domain.product.ProductStatus;
+import com.pe.advanced.domain.requester.CurrentRequesterProvider;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
@@ -25,7 +25,13 @@ public class CategoryAssignmentsServiceImpl extends AbstractService implements C
     private final CategoryDao categoryDao;
     private final ProductDao productDao;
 
-    public CategoryAssignmentsServiceImpl(CategoryAssignmentDao assignmentDao, CategoryDao categoryDao, ProductDao productDao) {
+    public CategoryAssignmentsServiceImpl(
+            CategoryAssignmentDao assignmentDao,
+            CategoryDao categoryDao,
+            ProductDao productDao,
+            CurrentRequesterProvider currentRequesterProvider
+    ) {
+        super(currentRequesterProvider);
         this.assignmentDao = assignmentDao;
         this.categoryDao = categoryDao;
         this.productDao = productDao;
@@ -33,10 +39,8 @@ public class CategoryAssignmentsServiceImpl extends AbstractService implements C
 
     @Override
     @Transactional
-    public List<ProductAssignmentResult> assignProducts(UUID categoryId, List<UUID> productIds, UUID requesterId) {
-        if (requesterId == null) {
-            throw new AuthenticationException(UNAUTHENTICATED);
-        }
+    public List<ProductAssignmentResult> assignProducts(UUID categoryId, List<UUID> productIds) {
+        final var requesterId = requesterId();
         Objects.requireNonNull(productIds, "productIds are mandatory");
 
         // categories are platform-owned: any authenticated user may assign into them,
@@ -73,10 +77,8 @@ public class CategoryAssignmentsServiceImpl extends AbstractService implements C
 
     @Override
     @Transactional
-    public void unassignProduct(UUID categoryId, UUID productId, UUID requesterId) {
-        if (requesterId == null) {
-            throw new AuthenticationException(UNAUTHENTICATED);
-        }
+    public void unassignProduct(UUID categoryId, UUID productId) {
+        final var requesterId = requesterId();
         // the category must exist but may be archived: removal is always allowed
         loadOrThrowNotFound(() -> categoryDao.loadById(categoryId));
 

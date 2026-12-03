@@ -8,7 +8,6 @@ import com.pe.advanced.api.dto.product.UpdateProductDto;
 import com.pe.advanced.api.rest.search.ProductSearchParametersDto;
 import com.pe.advanced.api.rest.secured.product.ProductsRestService;
 import com.pe.advanced.bl.service.ProductsService;
-import com.pe.advanced.domain.requester.CurrentRequesterProvider;
 import com.pe.advanced.spring.rest.v1.AbstractRestServiceImpl;
 import com.pe.advanced.spring.rest.v1.precondition.IfMatchVersionProvider;
 import com.pe.advanced.spring.transformers.product.NewProductTransformer;
@@ -32,12 +31,8 @@ import java.util.UUID;
 @RestController
 public class ProductsRestServiceImpl extends AbstractRestServiceImpl<ProductsService> implements ProductsRestService {
 
-    public ProductsRestServiceImpl(
-            ProductsService serviceWorker,
-            CurrentRequesterProvider currentRequesterProvider,
-            IfMatchVersionProvider expectedVersionProvider
-    ) {
-        super(serviceWorker, currentRequesterProvider, expectedVersionProvider);
+    public ProductsRestServiceImpl(ProductsService serviceWorker, IfMatchVersionProvider expectedVersionProvider) {
+        super(serviceWorker, expectedVersionProvider);
     }
 
     @Override
@@ -47,8 +42,7 @@ public class ProductsRestServiceImpl extends AbstractRestServiceImpl<ProductsSer
                 PageArguments.size(parameters.getSize()),
                 ProductSortOptionTransformer.instance.createInput(parameters.getSort()),
                 SortDirectionTransformer.instance.createInput(parameters.getDirection()),
-                parameters.getQuery(),
-                currentRequesterId()
+                parameters.getQuery()
         );
         return ProductsTransformer.instance.createOutput(page);
     }
@@ -56,32 +50,32 @@ public class ProductsRestServiceImpl extends AbstractRestServiceImpl<ProductsSer
     @Override
     public ProductDto changeStatus(UUID id, ProductStatusDto statusDto) {
         final var status = ProductStatusTransformer.instance.createInput(statusDto);
-        final var product = getServiceWorker().changeStatus(id, status, currentRequesterId(), expectedVersion());
+        final var product = getServiceWorker().changeStatus(id, status, expectedVersion());
         return ProductTransformer.instance.createOutput(product);
     }
 
     @Override
     public ProductDto create(NewProductDto newProductDto) {
         final var newProduct = NewProductTransformer.instance.createOutput(newProductDto);
-        final var product = getServiceWorker().create(newProduct, currentRequesterId());
+        final var product = getServiceWorker().create(newProduct);
         return ProductTransformer.instance.createOutput(product);
     }
 
     @Override
     public ProductDto update(UUID id, UpdateProductDto updateProductDto) {
         final var updateProduct = UpdateProductTransformer.instance.createOutput(updateProductDto);
-        final var product = getServiceWorker().update(id, updateProduct, currentRequesterId(), expectedVersion());
+        final var product = getServiceWorker().update(id, updateProduct, expectedVersion());
         return ProductTransformer.instance.createOutput(product);
     }
 
     @Override
     public ProductDto loadById(UUID id) {
-        final var product = getServiceWorker().loadById(id, currentRequesterId());
+        final var product = getServiceWorker().loadById(id);
         return ProductTransformer.instance.createOutput(product);
     }
 
     @Override
     public void delete(UUID id) {
-        getServiceWorker().delete(id, currentRequesterId());
+        getServiceWorker().delete(id);
     }
 }

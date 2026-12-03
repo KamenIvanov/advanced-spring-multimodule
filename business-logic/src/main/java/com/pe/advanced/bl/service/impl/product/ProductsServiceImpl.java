@@ -10,13 +10,13 @@ import com.pe.advanced.dao.api.product.ProductSearchParams;
 import com.pe.advanced.dao.api.product.ProductSort;
 import com.pe.advanced.dao.api.search.ResultPage;
 import com.pe.advanced.dao.api.search.SortDirection;
-import com.pe.advanced.domain.exceptions.AuthenticationException;
 import com.pe.advanced.domain.exceptions.AuthorizationException;
 import com.pe.advanced.domain.exceptions.NotFoundException;
 import com.pe.advanced.domain.product.NewProduct;
 import com.pe.advanced.domain.product.Product;
 import com.pe.advanced.domain.product.ProductStatus;
 import com.pe.advanced.domain.product.UpdateProduct;
+import com.pe.advanced.domain.requester.CurrentRequesterProvider;
 import com.pe.advanced.domain.transformers.Transformer;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,15 +35,15 @@ public class ProductsServiceImpl extends AbstractCrudService<NewProduct, UpdateP
 
     private final CategoryAssignmentDao assignmentDao;
 
-    public ProductsServiceImpl(ProductDao dao, CategoryAssignmentDao assignmentDao) {
-        super(dao);
+    public ProductsServiceImpl(ProductDao dao, CategoryAssignmentDao assignmentDao, CurrentRequesterProvider currentRequesterProvider) {
+        super(dao, currentRequesterProvider);
         this.assignmentDao = assignmentDao;
     }
 
     @Override
     @Transactional
-    public void delete(UUID id, UUID requesterId) {
-        super.delete(id, requesterId);
+    public void delete(UUID id) {
+        super.delete(id);
         assignmentDao.deleteAllForProduct(id);
     }
 
@@ -57,13 +57,9 @@ public class ProductsServiceImpl extends AbstractCrudService<NewProduct, UpdateP
 
     @Override
     @Transactional(readOnly = true)
-    public ResultPage<Product> getOwnProducts(int page, int size, ProductSort sort, SortDirection direction, String query, UUID requesterId) {
-        if (requesterId == null) {
-            throw new AuthenticationException(UNAUTHENTICATED);
-        }
-
+    public ResultPage<Product> getOwnProducts(int page, int size, ProductSort sort, SortDirection direction, String query) {
         final var params = params(page, size, sort, direction, query);
-        params.setCreatedById(requesterId);
+        params.setCreatedById(requesterId());
         return getDao().search(params);
     }
 
@@ -83,10 +79,8 @@ public class ProductsServiceImpl extends AbstractCrudService<NewProduct, UpdateP
 
     @Override
     @Transactional
-    public Product changeStatus(UUID id, ProductStatus newStatus, UUID requesterId, Integer expectedVersion) {
-        if (requesterId == null) {
-            throw new AuthenticationException(UNAUTHENTICATED);
-        }
+    public Product changeStatus(UUID id, ProductStatus newStatus, Integer expectedVersion) {
+        final var requesterId = requesterId();
 
         final var product = loadOrThrowNotFound(() -> getDao().loadById(id));
 

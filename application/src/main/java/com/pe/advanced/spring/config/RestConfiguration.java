@@ -45,10 +45,9 @@ public class RestConfiguration {
     @Bean
     public ProductsRestServiceImpl productsRestService(
             ProductsService productsService,
-            CurrentRequesterProvider currentRequesterProvider,
             IfMatchVersionProvider expectedVersionProvider
     ) {
-        return new ProductsRestServiceImpl(productsService, currentRequesterProvider, expectedVersionProvider);
+        return new ProductsRestServiceImpl(productsService, expectedVersionProvider);
     }
 
     @Bean

@@ -7,13 +7,13 @@ import com.pe.advanced.bl.service.ProductsService;
 import com.pe.advanced.dao.api.product.ProductSort;
 import com.pe.advanced.dao.api.search.ResultPage;
 import com.pe.advanced.dao.api.search.SortDirection;
+import com.pe.advanced.domain.exceptions.AuthenticationException;
 import com.pe.advanced.domain.exceptions.AuthorizationException;
 import com.pe.advanced.domain.exceptions.ConflictException;
 import com.pe.advanced.domain.exceptions.NotFoundException;
 import com.pe.advanced.domain.product.Product;
 import com.pe.advanced.domain.product.ProductStatus;
 import com.pe.advanced.spring.exception.GeneralExceptionHandler;
-import com.pe.advanced.spring.requester.RequesterContextProvider;
 import com.pe.advanced.spring.rest.v1.precondition.IfMatchVersionProvider;
 import com.pe.advanced.spring.rest.v1.secured.ProductsRestServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,7 +66,7 @@ class ProductsRestServiceImplTestCase {
     void setUp() {
         this.productsService = mock(ProductsService.class);
         this.mockMvc = MockMvcBuilders
-                .standaloneSetup(new ProductsRestServiceImpl(productsService, new RequesterContextProvider(), new IfMatchVersionProvider()))
+                .standaloneSetup(new ProductsRestServiceImpl(productsService, new IfMatchVersionProvider()))
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(JsonMapperSingleton.instance.getJsonMapper()))
                 .setControllerAdvice(new GeneralExceptionHandler())
                 .build();
@@ -79,26 +79,26 @@ class ProductsRestServiceImplTestCase {
     @Test
     void writesThePriceAsAStringAndTheInstantInThePinnedFormat() throws Exception {
         final var product = product(UUID.randomUUID(), REQUESTER);
-        when(productsService.loadById(product.getId(), REQUESTER)).thenReturn(product);
+        when(productsService.loadById(product.getId())).thenReturn(product);
 
-        mockMvc.perform(get(RestUrl.SECURED_PRODUCTS + "/{id}", product.getId())
-                        .header(HeaderConstants.REQUESTER_ID, REQUESTER))
+        mockMvc.perform(get(RestUrl.SECURED_PRODUCTS + "/{id}", product.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("\"price\":\"19.90\"")))
                 .andExpect(jsonPath("$.createdAt").value("2026-01-02T03:04:05.006Z"));
     }
 
+    /**
+     * The caller is resolved by the service rather than by this controller, so what is asserted
+     * here is the translation of the refusal into a status, not the reading of the header. The
+     * reading has its own test against the provider; nothing below a running context covers both
+     * halves at once, which is a gap worth naming rather than pretending away.
+     */
     @Test
-    void refusesARequestWithoutAnIdentification() throws Exception {
-        mockMvc.perform(get(RestUrl.SECURED_PRODUCTS + "/{id}", UUID.randomUUID()))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.status").value(401));
-    }
+    void answersUnauthorizedWhenTheCallerCannotBeIdentified() throws Exception {
+        final var id = UUID.randomUUID();
+        when(productsService.loadById(id)).thenThrow(new AuthenticationException("Client is not authenticated."));
 
-    @Test
-    void refusesAnIdentificationThatIsNotAUuid() throws Exception {
-        mockMvc.perform(get(RestUrl.SECURED_PRODUCTS + "/{id}", UUID.randomUUID())
-                        .header(HeaderConstants.REQUESTER_ID, "not-a-uuid"))
+        mockMvc.perform(get(RestUrl.SECURED_PRODUCTS + "/{id}", id))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401));
     }
@@ -110,10 +110,9 @@ class ProductsRestServiceImplTestCase {
     @Test
     void answersForbiddenForSomebodyElsesProduct() throws Exception {
         final var id = UUID.randomUUID();
-        when(productsService.loadById(id, REQUESTER)).thenThrow(new AuthorizationException("Client is not authorized for this operation."));
+        when(productsService.loadById(id)).thenThrow(new AuthorizationException("Client is not authorized for this operation."));
 
-        mockMvc.perform(get(RestUrl.SECURED_PRODUCTS + "/{id}", id)
-                        .header(HeaderConstants.REQUESTER_ID, REQUESTER))
+        mockMvc.perform(get(RestUrl.SECURED_PRODUCTS + "/{id}", id))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status").value(403));
     }
@@ -121,10 +120,9 @@ class ProductsRestServiceImplTestCase {
     @Test
     void answersNotFoundForAnUnknownIdentification() throws Exception {
         final var id = UUID.randomUUID();
-        when(productsService.loadById(id, REQUESTER)).thenThrow(new NotFoundException("No such entity."));
+        when(productsService.loadById(id)).thenThrow(new NotFoundException("No such entity."));
 
-        mockMvc.perform(get(RestUrl.SECURED_PRODUCTS + "/{id}", id)
-                        .header(HeaderConstants.REQUESTER_ID, REQUESTER))
+        mockMvc.perform(get(RestUrl.SECURED_PRODUCTS + "/{id}", id))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
     }
@@ -132,7 +130,6 @@ class ProductsRestServiceImplTestCase {
     @Test
     void refusesAWriteWithoutThePrecondition() throws Exception {
         mockMvc.perform(put(RestUrl.SECURED_PRODUCTS + "/{id}", UUID.randomUUID())
-                        .header(HeaderConstants.REQUESTER_ID, REQUESTER)
                         .contentType("application/json")
                         .content(BODY))
                 .andExpect(status().isBadRequest())
@@ -142,7 +139,6 @@ class ProductsRestServiceImplTestCase {
     @Test
     void refusesAPreconditionThatIsNotAVersion() throws Exception {
         mockMvc.perform(put(RestUrl.SECURED_PRODUCTS + "/{id}", UUID.randomUUID())
-                        .header(HeaderConstants.REQUESTER_ID, REQUESTER)
                         .header(HeaderConstants.IF_MATCH, "yesterday")
                         .contentType("application/json")
                         .content(BODY))
@@ -152,11 +148,10 @@ class ProductsRestServiceImplTestCase {
     @Test
     void passesThePreconditionToTheServiceAndAnswersConflictWhenItIsStale() throws Exception {
         final var id = UUID.randomUUID();
-        when(productsService.update(eq(id), any(), eq(REQUESTER), eq(7)))
+        when(productsService.update(eq(id), any(), eq(7)))
                 .thenThrow(new ConflictException("The entity was changed by somebody else since it was read. Read it again and retry."));
 
         mockMvc.perform(put(RestUrl.SECURED_PRODUCTS + "/{id}", id)
-                        .header(HeaderConstants.REQUESTER_ID, REQUESTER)
                         .header(HeaderConstants.IF_MATCH, "7")
                         .contentType("application/json")
                         .content(BODY))
@@ -170,19 +165,18 @@ class ProductsRestServiceImplTestCase {
      */
     @Test
     void translatesTheFirstPageToTheFirstIndex() throws Exception {
-        when(productsService.getOwnProducts(anyInt(), anyInt(), any(), any(), any(), eq(REQUESTER)))
+        when(productsService.getOwnProducts(anyInt(), anyInt(), any(), any(), any()))
                 .thenReturn(new ResultPage<>(0, 0L, List.of()));
 
         mockMvc.perform(get(RestUrl.SECURED_PRODUCTS)
                         .param("page", "1")
-                        .param("size", "20")
-                        .header(HeaderConstants.REQUESTER_ID, REQUESTER))
+                        .param("size", "20"))
                 .andExpect(status().isOk());
 
         final var page = ArgumentCaptor.forClass(Integer.class);
         final var size = ArgumentCaptor.forClass(Integer.class);
         verify(productsService).getOwnProducts(page.capture(), size.capture(),
-                any(ProductSort.class), any(SortDirection.class), any(), eq(REQUESTER));
+                any(ProductSort.class), any(SortDirection.class), any());
 
         assertEquals(0, page.getValue());
         assertEquals(20, size.getValue());
@@ -191,8 +185,7 @@ class ProductsRestServiceImplTestCase {
     @Test
     void refusesAPageBelowTheFirstOne() throws Exception {
         mockMvc.perform(get(RestUrl.SECURED_PRODUCTS)
-                        .param("page", "0")
-                        .header(HeaderConstants.REQUESTER_ID, REQUESTER))
+                        .param("page", "0"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
     }
@@ -200,8 +193,7 @@ class ProductsRestServiceImplTestCase {
     @Test
     void refusesAPageLargerThanTheContractAllows() throws Exception {
         mockMvc.perform(get(RestUrl.SECURED_PRODUCTS)
-                        .param("size", "101")
-                        .header(HeaderConstants.REQUESTER_ID, REQUESTER))
+                        .param("size", "101"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
     }
@@ -214,7 +206,6 @@ class ProductsRestServiceImplTestCase {
     @Test
     void refusesABodyWithoutTheWeightTheContractRequires() throws Exception {
         mockMvc.perform(put(RestUrl.SECURED_PRODUCTS + "/{id}", UUID.randomUUID())
-                        .header(HeaderConstants.REQUESTER_ID, REQUESTER)
                         .header(HeaderConstants.IF_MATCH, "1")
                         .contentType("application/json")
                         .content("{\"name\":\"A\",\"sku\":\"B\",\"price\":\"1.00\",\"dimensions\":\"10x10x10cm\"}"))

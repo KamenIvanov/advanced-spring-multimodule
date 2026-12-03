@@ -8,6 +8,8 @@ import com.pe.advanced.domain.product.Product;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import com.pe.advanced.domain.requester.CurrentRequesterProvider;
+import com.pe.advanced.domain.requester.Requester;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -23,6 +25,9 @@ class ProductsServiceDeleteTestCase {
     private static final UUID OWNER = UUID.randomUUID();
 
     @Mock
+    private CurrentRequesterProvider currentRequesterProvider;
+
+    @Mock
     private ProductDao dao;
     @Mock
     private CategoryAssignmentDao assignmentDao;
@@ -31,7 +36,8 @@ class ProductsServiceDeleteTestCase {
 
     @BeforeEach
     void setUp() {
-        service = new ProductsServiceImpl(dao, assignmentDao);
+        lenient().when(currentRequesterProvider.getCurrent()).thenReturn(new Requester(OWNER));
+        service = new ProductsServiceImpl(dao, assignmentDao, currentRequesterProvider);
     }
 
     @Test
@@ -40,7 +46,7 @@ class ProductsServiceDeleteTestCase {
         final var product = product(OWNER);
         when(dao.loadById(id)).thenReturn(product);
 
-        service.delete(id, OWNER);
+        service.delete(id);
 
         verify(dao).delete(product);
         verify(assignmentDao).deleteAllForProduct(id);
@@ -51,7 +57,7 @@ class ProductsServiceDeleteTestCase {
         final var id = UUID.randomUUID();
         when(dao.loadById(id)).thenReturn(product(UUID.randomUUID()));
 
-        assertThrows(AuthorizationException.class, () -> service.delete(id, OWNER));
+        assertThrows(AuthorizationException.class, () -> service.delete(id));
 
         verify(dao, never()).delete(any());
         verifyNoInteractions(assignmentDao);
@@ -62,7 +68,7 @@ class ProductsServiceDeleteTestCase {
         final var id = UUID.randomUUID();
         when(dao.loadById(id)).thenReturn(null);
 
-        service.delete(id, OWNER);
+        service.delete(id);
 
         verify(dao, never()).delete(any());
         verify(assignmentDao).deleteAllForProduct(id);

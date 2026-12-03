@@ -5,8 +5,8 @@ import java.util.UUID;
 
 public interface CategoryAssignmentsService {
 
-    List<ProductAssignmentResult> assignProducts(UUID categoryId, List<UUID> productIds, UUID requesterId);
+    List<ProductAssignmentResult> assignProducts(UUID categoryId, List<UUID> productIds);
 
-    void unassignProduct(UUID categoryId, UUID productId, UUID requesterId);
+    void unassignProduct(UUID categoryId, UUID productId);
 
 }

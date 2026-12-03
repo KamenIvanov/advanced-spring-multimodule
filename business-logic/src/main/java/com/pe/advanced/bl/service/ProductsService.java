@@ -23,10 +23,10 @@ public interface ProductsService extends CrudService<NewProduct, UpdateProduct, 
     ResultPage<Product> getProducts(int page, int size, ProductSort sort, SortDirection direction, String query);
 
     /**
-     * The same search, narrowed to what the requester created. The ownership filter is built
-     * here rather than passed in, so that no caller can widen it.
+     * The same search, narrowed to what the current caller created. The ownership filter is
+     * built here rather than passed in, so that no caller can widen it.
      */
-    ResultPage<Product> getOwnProducts(int page, int size, ProductSort sort, SortDirection direction, String query, UUID requesterId);
+    ResultPage<Product> getOwnProducts(int page, int size, ProductSort sort, SortDirection direction, String query);
 
     /**
      * One product for the catalogue. Unlike {@link #loadById(UUID, UUID)} this performs no
@@ -39,5 +39,5 @@ public interface ProductsService extends CrudService<NewProduct, UpdateProduct, 
      * Moves the product into a new status and returns it as it now stands. An unchanged status
      * is not an error and writes nothing, so the product comes back as it was found.
      */
-    Product changeStatus(UUID id, ProductStatus newStatus, UUID requesterId, Integer expectedVersion);
+    Product changeStatus(UUID id, ProductStatus newStatus, Integer expectedVersion);
 }
