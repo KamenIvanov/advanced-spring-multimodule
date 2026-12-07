@@ -3,8 +3,8 @@ package com.pe.advanced.bl.service.impl;
 import com.pe.advanced.bl.service.CrudService;
 import com.pe.advanced.dao.api.CrudDao;
 import com.pe.advanced.domain.AbstractAuditable;
-import com.pe.advanced.domain.exceptions.AuthorizationException;
 import com.pe.advanced.domain.exceptions.NotFoundException;
+import com.pe.advanced.domain.requester.CurrentRequesterProvider;
 import com.pe.advanced.domain.transformers.Transformer;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,16 +19,15 @@ public abstract class AbstractCrudService<
 
     private final Dao dao;
 
-    protected AbstractCrudService(Dao dao) {
+    protected AbstractCrudService(Dao dao, CurrentRequesterProvider currentRequesterProvider) {
+        super(currentRequesterProvider);
         this.dao = dao;
     }
 
     @Override
     @Transactional
-    public Domain create(CreateDomain newDomain, UUID requesterId) {
-        if (requesterId == null) {
-            throw new AuthorizationException(UNAUTHORIZED);
-        }
+    public Domain create(CreateDomain newDomain) {
+        final var requesterId = requesterId();
 
         final var domain = getCreateTransformer().createOutput(newDomain);
         domain.setCreatedById(requesterId);
@@ -39,10 +38,8 @@ public abstract class AbstractCrudService<
 
     @Override
     @Transactional
-    public Domain update(UUID id, UpdateDomain updateDomain, UUID requesterId) {
-        if (requesterId == null) {
-            throw new AuthorizationException(UNAUTHORIZED);
-        }
+    public Domain update(UUID id, UpdateDomain updateDomain, Integer expectedVersion) {
+        final var requesterId = requesterId();
 
         if (id == null) {
             throw new NotFoundException(MISSING_ENTITY);
@@ -55,15 +52,13 @@ public abstract class AbstractCrudService<
         //
         getUpdateTransformer().copyToOutput(updateDomain, domain);
         domain.setUpdatedById(requesterId);
-        return dao.update(domain);
+        return dao.update(domain, expectedVersion);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Domain loadById(UUID id, UUID requesterId) {
-        if (requesterId == null) {
-            throw new AuthorizationException(UNAUTHORIZED);
-        }
+    public Domain loadById(UUID id) {
+        final var requesterId = requesterId();
 
         final var domain = loadOrThrowNotFound(() -> dao.loadById(id));
         authorize(domain, requesterId);
@@ -72,10 +67,8 @@ public abstract class AbstractCrudService<
 
     @Override
     @Transactional
-    public void delete(UUID id, UUID requesterId) {
-        if (requesterId == null) {
-            throw new AuthorizationException(UNAUTHORIZED);
-        }
+    public void delete(UUID id) {
+        final var requesterId = requesterId();
 
         final var domain = dao.loadById(id);
 

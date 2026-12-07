@@ -14,5 +14,5 @@ public interface CategoriesService extends CrudService<NewCategory, UpdateCatego
 
     ResultPage<Category> getCategories(int page, int size, CategorySort sort, SortDirection direction);
 
-    void changeStatus(UUID id, CategoryStatus newStatus, UUID requesterId);
+    void changeStatus(UUID id, CategoryStatus newStatus);
 }

@@ -11,49 +11,76 @@ import com.pe.advanced.dao.api.product.ProductSort;
 import com.pe.advanced.dao.api.search.ResultPage;
 import com.pe.advanced.dao.api.search.SortDirection;
 import com.pe.advanced.domain.exceptions.AuthorizationException;
+import com.pe.advanced.domain.exceptions.NotFoundException;
 import com.pe.advanced.domain.product.NewProduct;
 import com.pe.advanced.domain.product.Product;
 import com.pe.advanced.domain.product.ProductStatus;
 import com.pe.advanced.domain.product.UpdateProduct;
+import com.pe.advanced.domain.requester.CurrentRequesterProvider;
 import com.pe.advanced.domain.transformers.Transformer;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.UUID;
 
 public class ProductsServiceImpl extends AbstractCrudService<NewProduct, UpdateProduct, Product, ProductDao> implements ProductsService {
 
+    /**
+     * Everything an anonymous reader may see. A draft is excluded because it has never been
+     * published; an archived product is not, because it may still be linked to from somewhere and
+     * the status field is what tells the reader it cannot be ordered.
+     */
+    private static final Set<ProductStatus> PUBLISHED = EnumSet.complementOf(EnumSet.of(ProductStatus.DRAFT));
+
     private final CategoryAssignmentDao assignmentDao;
 
-    public ProductsServiceImpl(ProductDao dao, CategoryAssignmentDao assignmentDao) {
-        super(dao);
+    public ProductsServiceImpl(ProductDao dao, CategoryAssignmentDao assignmentDao, CurrentRequesterProvider currentRequesterProvider) {
+        super(dao, currentRequesterProvider);
         this.assignmentDao = assignmentDao;
     }
 
     @Override
     @Transactional
-    public void delete(UUID id, UUID requesterId) {
-        super.delete(id, requesterId);
+    public void delete(UUID id) {
+        super.delete(id);
         assignmentDao.deleteAllForProduct(id);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public ResultPage<Product> getProducts(int page, int size, ProductSort sort, SortDirection direction) {
-        final var query = new ProductSearchParams();
-        query.setPage(page);
-        query.setSize(size);
-        query.setSortBy(sort);
-        query.setSortDirection(direction);
+    public ResultPage<Product> getProducts(int page, int size, ProductSort sort, SortDirection direction, String query) {
+        final var params = params(page, size, sort, direction, query);
+        params.setStatuses(PUBLISHED);
+        return getDao().search(params);
+    }
 
-        return getDao().search(query);
+    @Override
+    @Transactional(readOnly = true)
+    public ResultPage<Product> getOwnProducts(int page, int size, ProductSort sort, SortDirection direction, String query) {
+        final var params = params(page, size, sort, direction, query);
+        params.setCreatedById(requesterId());
+        return getDao().search(params);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Product loadPublicById(UUID id) {
+        final var product = loadOrThrowNotFound(() -> getDao().loadById(id));
+
+        // A draft has never been published, so to an anonymous reader it does not exist. Saying
+        // "forbidden" instead would confirm that the identification is a real product.
+        if (product.getStatus() == ProductStatus.DRAFT) {
+            throw new NotFoundException(MISSING_ENTITY);
+        }
+
+        return product;
     }
 
     @Override
     @Transactional
-    public void changeStatus(UUID id, ProductStatus newStatus, UUID requesterId) {
-        if (requesterId == null) {
-            throw new AuthorizationException(UNAUTHORIZED);
-        }
+    public Product changeStatus(UUID id, ProductStatus newStatus, Integer expectedVersion) {
+        final var requesterId = requesterId();
 
         final var product = loadOrThrowNotFound(() -> getDao().loadById(id));
 
@@ -61,13 +88,13 @@ public class ProductsServiceImpl extends AbstractCrudService<NewProduct, UpdateP
         authorize(product, requesterId);
 
         if (product.getStatus() == newStatus) {
-            return;
+            return product;
         }
 
         product.transitionTo(newStatus);
         product.setUpdatedById(requesterId);
 
-        getDao().update(product);
+        return getDao().update(product, expectedVersion);
     }
 
     @Override
@@ -85,5 +112,25 @@ public class ProductsServiceImpl extends AbstractCrudService<NewProduct, UpdateP
         if (!domain.getCreatedById().equals(requesterId)) {
             throw new AuthorizationException(UNAUTHORIZED);
         }
+    }
+
+    /**
+     * An absent sort field or direction keeps whatever the parameter object defaults to, rather
+     * than overwriting it with null.
+     */
+    private static ProductSearchParams params(int page, int size, ProductSort sort, SortDirection direction, String query) {
+        final var params = new ProductSearchParams();
+        params.setPage(page);
+        params.setSize(size);
+        params.setName(query);
+
+        if (sort != null) {
+            params.setSortBy(sort);
+        }
+        if (direction != null) {
+            params.setSortDirection(direction);
+        }
+
+        return params;
     }
 }

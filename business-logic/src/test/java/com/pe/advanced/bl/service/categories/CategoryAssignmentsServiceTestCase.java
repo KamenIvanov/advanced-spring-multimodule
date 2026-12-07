@@ -9,6 +9,7 @@ import com.pe.advanced.dao.api.product.ProductDao;
 import com.pe.advanced.domain.category.Category;
 import com.pe.advanced.domain.category.CategoryAssignment;
 import com.pe.advanced.domain.category.CategoryStatus;
+import com.pe.advanced.domain.exceptions.AuthenticationException;
 import com.pe.advanced.domain.exceptions.AuthorizationException;
 import com.pe.advanced.domain.exceptions.ConflictException;
 import com.pe.advanced.domain.exceptions.NotFoundException;
@@ -19,6 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import com.pe.advanced.domain.requester.CurrentRequesterProvider;
+import com.pe.advanced.domain.requester.Requester;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -37,6 +40,9 @@ class CategoryAssignmentsServiceTestCase {
     private static final UUID CATEGORY_ID = UUID.randomUUID();
 
     @Mock
+    private CurrentRequesterProvider currentRequesterProvider;
+
+    @Mock
     private CategoryAssignmentDao assignmentDao;
     @Mock
     private CategoryDao categoryDao;
@@ -49,7 +55,8 @@ class CategoryAssignmentsServiceTestCase {
 
     @BeforeEach
     void setUp() {
-        service = new CategoryAssignmentsServiceImpl(assignmentDao, categoryDao, productDao);
+        lenient().when(currentRequesterProvider.getCurrent()).thenReturn(new Requester(REQUESTER));
+        service = new CategoryAssignmentsServiceImpl(assignmentDao, categoryDao, productDao, currentRequesterProvider);
     }
 
     @Test
@@ -68,7 +75,7 @@ class CategoryAssignmentsServiceTestCase {
         when(assignmentDao.findAssignedProductIds(eq(CATEGORY_ID), any())).thenReturn(Set.of(already));
         when(assignmentDao.saveAll(any())).thenAnswer(inv -> persisted(inv.getArgument(0)));
 
-        final var results = service.assignProducts(CATEGORY_ID, List.of(fresh, already, foreign, unknown, archived, fresh), REQUESTER);
+        final var results = service.assignProducts(CATEGORY_ID, List.of(fresh, already, foreign, unknown, archived, fresh));
 
         assertEquals(5, results.size(), "the repeated id is reported once");
         final var assigned = assertInstanceOf(ProductAssignmentResult.Assigned.class, results.get(0));
@@ -95,7 +102,7 @@ class CategoryAssignmentsServiceTestCase {
         when(assignmentDao.findAssignedProductIds(eq(CATEGORY_ID), any())).thenReturn(Set.of());
         when(assignmentDao.saveAll(any())).thenReturn(List.of());
 
-        final var results = service.assignProducts(CATEGORY_ID, List.of(foreign, missing), REQUESTER);
+        final var results = service.assignProducts(CATEGORY_ID, List.of(foreign, missing));
 
         assertInstanceOf(ProductAssignmentResult.ProductNotFound.class, results.get(0));
         assertInstanceOf(ProductAssignmentResult.ProductNotFound.class, results.get(1));
@@ -109,7 +116,7 @@ class CategoryAssignmentsServiceTestCase {
         when(assignmentDao.findAssignedProductIds(eq(CATEGORY_ID), any())).thenReturn(Set.of());
         when(assignmentDao.saveAll(any())).thenReturn(List.of());
 
-        final var results = service.assignProducts(CATEGORY_ID, List.of(productId), REQUESTER);
+        final var results = service.assignProducts(CATEGORY_ID, List.of(productId));
 
         // An archived product is never queried for existing assignments, so the reason
         // reported is the one that actually blocked it.
@@ -124,13 +131,13 @@ class CategoryAssignmentsServiceTestCase {
         when(assignmentDao.findAssignedProductIds(eq(CATEGORY_ID), any())).thenReturn(Set.of());
         when(assignmentDao.saveAll(any())).thenReturn(List.of());
 
-        assertTrue(service.assignProducts(CATEGORY_ID, List.of(), REQUESTER).isEmpty());
+        assertTrue(service.assignProducts(CATEGORY_ID, List.of()).isEmpty());
     }
 
     @Test
     void testArchivedCategoryRejectsTheWholeRequest() {
         when(categoryDao.loadById(CATEGORY_ID)).thenReturn(category(CategoryStatus.ARCHIVED));
-        assertThrows(ConflictException.class, () -> service.assignProducts(CATEGORY_ID, List.of(UUID.randomUUID()), REQUESTER));
+        assertThrows(ConflictException.class, () -> service.assignProducts(CATEGORY_ID, List.of(UUID.randomUUID())));
         verify(assignmentDao, never()).saveAll(any());
     }
 
@@ -142,7 +149,7 @@ class CategoryAssignmentsServiceTestCase {
         when(assignmentDao.findAssignedProductIds(eq(CATEGORY_ID), any())).thenReturn(Set.of());
         when(assignmentDao.saveAll(any())).thenAnswer(inv -> persisted(inv.getArgument(0)));
 
-        final var results = service.assignProducts(CATEGORY_ID, List.of(productId), REQUESTER);
+        final var results = service.assignProducts(CATEGORY_ID, List.of(productId));
 
         assertInstanceOf(ProductAssignmentResult.Assigned.class, results.getFirst());
     }
@@ -151,14 +158,16 @@ class CategoryAssignmentsServiceTestCase {
     void testUnknownCategory() {
         when(categoryDao.loadById(CATEGORY_ID)).thenReturn(null);
 
-        assertThrows(NotFoundException.class, () -> service.assignProducts(CATEGORY_ID, List.of(UUID.randomUUID()), REQUESTER));
-        assertThrows(NotFoundException.class, () -> service.unassignProduct(CATEGORY_ID, UUID.randomUUID(), REQUESTER));
+        assertThrows(NotFoundException.class, () -> service.assignProducts(CATEGORY_ID, List.of(UUID.randomUUID())));
+        assertThrows(NotFoundException.class, () -> service.unassignProduct(CATEGORY_ID, UUID.randomUUID()));
     }
 
     @Test
-    void testNullRequester() {
-        assertThrows(AuthorizationException.class, () -> service.assignProducts(CATEGORY_ID, List.of(UUID.randomUUID()), null));
-        assertThrows(AuthorizationException.class, () -> service.unassignProduct(CATEGORY_ID, UUID.randomUUID(), null));
+    void testNoIdentifiedCaller() {
+        when(currentRequesterProvider.getCurrent())
+                .thenThrow(new AuthenticationException("Client is not authenticated."));
+        assertThrows(AuthenticationException.class, () -> service.assignProducts(CATEGORY_ID, List.of(UUID.randomUUID())));
+        assertThrows(AuthenticationException.class, () -> service.unassignProduct(CATEGORY_ID, UUID.randomUUID()));
     }
 
     @Test
@@ -167,7 +176,7 @@ class CategoryAssignmentsServiceTestCase {
         when(categoryDao.loadById(CATEGORY_ID)).thenReturn(category(CategoryStatus.ARCHIVED));
         when(productDao.loadById(productId)).thenReturn(product(REQUESTER));
 
-        service.unassignProduct(CATEGORY_ID, productId, REQUESTER);
+        service.unassignProduct(CATEGORY_ID, productId);
 
         verify(assignmentDao).delete(CATEGORY_ID, productId);
     }
@@ -178,7 +187,7 @@ class CategoryAssignmentsServiceTestCase {
         when(categoryDao.loadById(CATEGORY_ID)).thenReturn(category(CategoryStatus.ACTIVE));
         when(productDao.loadById(productId)).thenReturn(product(UUID.randomUUID()));
 
-        assertThrows(AuthorizationException.class, () -> service.unassignProduct(CATEGORY_ID, productId, REQUESTER));
+        assertThrows(AuthorizationException.class, () -> service.unassignProduct(CATEGORY_ID, productId));
 
         verify(assignmentDao, never()).delete(any(), any());
     }
@@ -189,7 +198,7 @@ class CategoryAssignmentsServiceTestCase {
         when(categoryDao.loadById(CATEGORY_ID)).thenReturn(category(CategoryStatus.ACTIVE));
         when(productDao.loadById(productId)).thenReturn(null);
 
-        assertDoesNotThrow(() -> service.unassignProduct(CATEGORY_ID, productId, REQUESTER));
+        assertDoesNotThrow(() -> service.unassignProduct(CATEGORY_ID, productId));
 
         verify(assignmentDao, never()).delete(any(), any());
     }

@@ -15,6 +15,7 @@ import com.pe.advanced.domain.category.CategoryStatus;
 import com.pe.advanced.domain.category.NewCategory;
 import com.pe.advanced.domain.category.UpdateCategory;
 import com.pe.advanced.domain.exceptions.AuthorizationException;
+import com.pe.advanced.domain.requester.CurrentRequesterProvider;
 import com.pe.advanced.domain.transformers.Transformer;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,15 +25,15 @@ public class CategoriesServiceImpl extends AbstractCrudService<NewCategory, Upda
 
     private final CategoryAssignmentDao assignmentDao;
 
-    public CategoriesServiceImpl(CategoryDao dao, CategoryAssignmentDao assignmentDao) {
-        super(dao);
+    public CategoriesServiceImpl(CategoryDao dao, CategoryAssignmentDao assignmentDao, CurrentRequesterProvider currentRequesterProvider) {
+        super(dao, currentRequesterProvider);
         this.assignmentDao = assignmentDao;
     }
 
     @Override
     @Transactional
-    public void delete(UUID id, UUID requesterId) {
-        super.delete(id, requesterId);
+    public void delete(UUID id) {
+        super.delete(id);
         assignmentDao.deleteAllForCategory(id);
     }
 
@@ -50,10 +51,8 @@ public class CategoriesServiceImpl extends AbstractCrudService<NewCategory, Upda
 
     @Override
     @Transactional
-    public void changeStatus(UUID id, CategoryStatus newStatus, UUID requesterId) {
-        if (requesterId == null) {
-            throw new AuthorizationException(UNAUTHORIZED);
-        }
+    public void changeStatus(UUID id, CategoryStatus newStatus) {
+        final var requesterId = requesterId();
 
         final var category = loadOrThrowNotFound(() -> getDao().loadById(id));
 

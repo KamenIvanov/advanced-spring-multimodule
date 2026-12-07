@@ -6,11 +6,15 @@ import java.util.UUID;
 
 public interface CrudService<CreateDomain, UpdateDomain, Domain extends AbstractAuditable<UUID>> {
 
-    Domain create(CreateDomain newDomain, UUID requesterId);
+    Domain create(CreateDomain newDomain);
 
-    Domain update(UUID id, UpdateDomain updateDomain, UUID requesterId);
+    /**
+     * @param expectedVersion the version the caller read, or null to write without checking that
+     *                        the stored row has not moved since
+     */
+    Domain update(UUID id, UpdateDomain updateDomain, Integer expectedVersion);
 
-    Domain loadById(UUID id, UUID requesterId);
+    Domain loadById(UUID id);
 
-    void delete(UUID id, UUID requesterId);
+    void delete(UUID id);
 }

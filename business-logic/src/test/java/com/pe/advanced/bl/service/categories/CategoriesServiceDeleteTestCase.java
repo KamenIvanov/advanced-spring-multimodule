@@ -9,6 +9,8 @@ import com.pe.advanced.domain.exceptions.AuthorizationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import com.pe.advanced.domain.requester.CurrentRequesterProvider;
+import com.pe.advanced.domain.requester.Requester;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -25,6 +27,9 @@ class CategoriesServiceDeleteTestCase {
     private static final UUID OWNER = UUID.randomUUID();
 
     @Mock
+    private CurrentRequesterProvider currentRequesterProvider;
+
+    @Mock
     private CategoryDao dao;
     @Mock
     private CategoryAssignmentDao assignmentDao;
@@ -33,7 +38,8 @@ class CategoriesServiceDeleteTestCase {
 
     @BeforeEach
     void setUp() {
-        service = new CategoriesServiceImpl(dao, assignmentDao);
+        lenient().when(currentRequesterProvider.getCurrent()).thenReturn(new Requester(OWNER));
+        service = new CategoriesServiceImpl(dao, assignmentDao, currentRequesterProvider);
     }
 
     @Test
@@ -42,7 +48,7 @@ class CategoriesServiceDeleteTestCase {
         final var category = category(OWNER);
         when(dao.loadById(id)).thenReturn(category);
 
-        service.delete(id, OWNER);
+        service.delete(id);
 
         verify(dao).delete(category);
         verify(assignmentDao).deleteAllForCategory(id);
@@ -53,7 +59,7 @@ class CategoriesServiceDeleteTestCase {
         final var id = UUID.randomUUID();
         when(dao.loadById(id)).thenReturn(category(UUID.randomUUID()));
 
-        assertThrows(AuthorizationException.class, () -> service.delete(id, OWNER));
+        assertThrows(AuthorizationException.class, () -> service.delete(id));
 
         verify(dao, never()).delete(any());
         verifyNoInteractions(assignmentDao);
@@ -64,7 +70,7 @@ class CategoriesServiceDeleteTestCase {
         final var id = UUID.randomUUID();
         when(dao.loadById(id)).thenReturn(null);
 
-        service.delete(id, OWNER);
+        service.delete(id);
 
         verify(dao, never()).delete(any());
         verify(assignmentDao).deleteAllForCategory(id);

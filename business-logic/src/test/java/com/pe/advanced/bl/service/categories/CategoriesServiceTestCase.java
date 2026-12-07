@@ -9,6 +9,7 @@ import com.pe.advanced.domain.category.Category;
 import com.pe.advanced.domain.category.CategoryStatus;
 import com.pe.advanced.domain.category.NewCategory;
 import com.pe.advanced.domain.category.UpdateCategory;
+import com.pe.advanced.domain.exceptions.AuthenticationException;
 import com.pe.advanced.domain.exceptions.AuthorizationException;
 import com.pe.advanced.domain.exceptions.NotFoundException;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,7 @@ class CategoriesServiceTestCase extends AbstractCrudServiceTestCase<NewCategory,
         final NewCategory newDto = createValidNewDomain();
         when(categoryDao.create(any())).thenAnswer(invocation -> withId(invocation.getArgument(0), UUID.randomUUID()));
 
-        final Category result = categoriesService.create(newDto, requesterId);
+        final Category result = categoriesService.create(newDto);
         assertEquals(newDto.getName(), result.getName());
         assertEquals(CategoryStatus.INACTIVE, result.getStatus());
     }
@@ -48,15 +49,16 @@ class CategoriesServiceTestCase extends AbstractCrudServiceTestCase<NewCategory,
         final UpdateCategory updateDto = createUpdateDomain();
 
         when(categoryDao.loadById(existing.getId())).thenReturn(existing);
-        when(categoryDao.update(existing)).thenReturn(existing);
+        when(categoryDao.update(existing, null)).thenReturn(existing);
 
-        final Category result = categoriesService.update(existing.getId(), updateDto, requesterId);
+        final Category result = categoriesService.update(existing.getId(), updateDto, null);
         assertEquals(updateDto.getName(), result.getName());
     }
 
     @Test
-    void changeStatus_WhenRequesterIdIsNull_ShouldThrowAuthorizationException() {
-        assertThrows(AuthorizationException.class, () -> categoriesService.changeStatus(UUID.randomUUID(), CategoryStatus.ACTIVE, null));
+    void changeStatus_WhenThereIsNoIdentifiedCaller_ShouldThrowAuthenticationException() {
+        withoutAnIdentifiedCaller();
+        assertThrows(AuthenticationException.class, () -> categoriesService.changeStatus(UUID.randomUUID(), CategoryStatus.ACTIVE));
         verifyNoInteractions(categoryDao);
     }
 
@@ -64,7 +66,7 @@ class CategoriesServiceTestCase extends AbstractCrudServiceTestCase<NewCategory,
     void changeStatus_WhenEntityDoesNotExist_ShouldThrowNotFoundException() {
         final UUID missingId = UUID.randomUUID();
         when(categoryDao.loadById(missingId)).thenReturn(null);
-        assertThrows(NotFoundException.class, () -> categoriesService.changeStatus(missingId, CategoryStatus.ACTIVE, requesterId));
+        assertThrows(NotFoundException.class, () -> categoriesService.changeStatus(missingId, CategoryStatus.ACTIVE));
         verify(categoryDao, never()).update(any());
     }
 
@@ -72,7 +74,7 @@ class CategoriesServiceTestCase extends AbstractCrudServiceTestCase<NewCategory,
     void changeStatus_WhenRequesterIsNotOwner_ShouldThrowAuthorizationExceptionAndNeverPersist() {
         final Category existing = persistedCategory(UUID.randomUUID(), alternativeRequesterId, CategoryStatus.INACTIVE);
         when(categoryDao.loadById(existing.getId())).thenReturn(existing);
-        assertThrows(AuthorizationException.class, () -> categoriesService.changeStatus(existing.getId(), CategoryStatus.ACTIVE, requesterId));
+        assertThrows(AuthorizationException.class, () -> categoriesService.changeStatus(existing.getId(), CategoryStatus.ACTIVE));
         verify(categoryDao, never()).update(any());
     }
 
@@ -82,7 +84,7 @@ class CategoriesServiceTestCase extends AbstractCrudServiceTestCase<NewCategory,
         when(categoryDao.loadById(existing.getId())).thenReturn(existing);
         when(categoryDao.update(existing)).thenReturn(existing);
 
-        categoriesService.changeStatus(existing.getId(), CategoryStatus.ACTIVE, requesterId);
+        categoriesService.changeStatus(existing.getId(), CategoryStatus.ACTIVE);
 
         assertEquals(CategoryStatus.ACTIVE, existing.getStatus());
         verify(categoryDao, times(1)).update(existing);
@@ -92,7 +94,7 @@ class CategoriesServiceTestCase extends AbstractCrudServiceTestCase<NewCategory,
     void changeStatus_WhenTransitionIsIllegal_ShouldThrowAndNeverPersist() {
         final Category existing = persistedCategory(UUID.randomUUID(), requesterId, CategoryStatus.ACTIVE);
         when(categoryDao.loadById(existing.getId())).thenReturn(existing);
-        assertThrows(IllegalStateException.class, () -> categoriesService.changeStatus(existing.getId(), CategoryStatus.INACTIVE, requesterId));
+        assertThrows(IllegalStateException.class, () -> categoriesService.changeStatus(existing.getId(), CategoryStatus.INACTIVE));
         verify(categoryDao, never()).update(any());
     }
 
@@ -101,7 +103,7 @@ class CategoriesServiceTestCase extends AbstractCrudServiceTestCase<NewCategory,
         final Category existing = persistedCategory(UUID.randomUUID(), requesterId, CategoryStatus.ACTIVE);
         when(categoryDao.loadById(existing.getId())).thenReturn(existing);
 
-        assertDoesNotThrow(() -> categoriesService.changeStatus(existing.getId(), CategoryStatus.ACTIVE, requesterId));
+        assertDoesNotThrow(() -> categoriesService.changeStatus(existing.getId(), CategoryStatus.ACTIVE));
 
         assertEquals(CategoryStatus.ACTIVE, existing.getStatus());
         verify(categoryDao, times(1)).loadById(existing.getId());
@@ -113,7 +115,7 @@ class CategoriesServiceTestCase extends AbstractCrudServiceTestCase<NewCategory,
         final Category existing = persistedCategory(UUID.randomUUID(), alternativeRequesterId, CategoryStatus.ACTIVE);
         when(categoryDao.loadById(existing.getId())).thenReturn(existing);
 
-        assertThrows(AuthorizationException.class, () -> categoriesService.changeStatus(existing.getId(), CategoryStatus.ACTIVE, requesterId));
+        assertThrows(AuthorizationException.class, () -> categoriesService.changeStatus(existing.getId(), CategoryStatus.ACTIVE));
 
         verify(categoryDao, never()).update(any());
     }

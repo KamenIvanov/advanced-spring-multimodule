@@ -5,6 +5,7 @@ import com.pe.advanced.bl.service.ProductsService;
 import com.pe.advanced.bl.service.impl.product.ProductsServiceImpl;
 import com.pe.advanced.dao.api.category.assignment.CategoryAssignmentDao;
 import com.pe.advanced.dao.api.product.ProductDao;
+import com.pe.advanced.domain.exceptions.AuthenticationException;
 import com.pe.advanced.domain.exceptions.AuthorizationException;
 import com.pe.advanced.domain.exceptions.NotFoundException;
 import com.pe.advanced.domain.product.*;
@@ -35,7 +36,7 @@ class ProductsServiceTestCase extends AbstractCrudServiceTestCase<NewProduct, Up
         final NewProduct newDto = createValidNewDomain();
         when(productDao.create(any())).thenAnswer(invocation -> withId(invocation.getArgument(0), UUID.randomUUID()));
 
-        final Product result = productsService.create(newDto, requesterId);
+        final Product result = productsService.create(newDto);
         assertEquals(newDto.getName(), result.getName());
         assertEquals(newDto.getSku(), result.getSku());
         assertEquals(0, newDto.getPrice().compareTo(result.getPrice()));
@@ -48,17 +49,18 @@ class ProductsServiceTestCase extends AbstractCrudServiceTestCase<NewProduct, Up
         final UpdateProduct updateDto = createUpdateDomain();
 
         when(productDao.loadById(existing.getId())).thenReturn(existing);
-        when(productDao.update(existing)).thenReturn(existing);
+        when(productDao.update(existing, null)).thenReturn(existing);
 
-        final Product result = productsService.update(existing.getId(), updateDto, requesterId);
+        final Product result = productsService.update(existing.getId(), updateDto, null);
         assertEquals(updateDto.getName(), result.getName());
         assertEquals(updateDto.getSku(), result.getSku());
         assertEquals(0, updateDto.getPrice().compareTo(result.getPrice()));
     }
 
     @Test
-    void changeStatus_WhenRequesterIdIsNull_ShouldThrowAuthorizationException() {
-        assertThrows(AuthorizationException.class, () -> productsService.changeStatus(UUID.randomUUID(), ProductStatus.ACTIVE, null));
+    void changeStatus_WhenThereIsNoIdentifiedCaller_ShouldThrowAuthenticationException() {
+        withoutAnIdentifiedCaller();
+        assertThrows(AuthenticationException.class, () -> productsService.changeStatus(UUID.randomUUID(), ProductStatus.ACTIVE, null));
         verifyNoInteractions(productDao);
     }
 
@@ -66,35 +68,35 @@ class ProductsServiceTestCase extends AbstractCrudServiceTestCase<NewProduct, Up
     void changeStatus_WhenEntityDoesNotExist_ShouldThrowNotFoundException() {
         final UUID missingId = UUID.randomUUID();
         when(productDao.loadById(missingId)).thenReturn(null);
-        assertThrows(NotFoundException.class, () -> productsService.changeStatus(missingId, ProductStatus.ACTIVE, requesterId));
-        verify(productDao, never()).update(any());
+        assertThrows(NotFoundException.class, () -> productsService.changeStatus(missingId, ProductStatus.ACTIVE, null));
+        verify(productDao, never()).update(any(), any());
     }
 
     @Test
     void changeStatus_WhenRequesterIsNotOwner_ShouldThrowAuthorizationExceptionAndNeverPersist() {
         final Product existing = persistedProduct(UUID.randomUUID(), alternativeRequesterId, ProductStatus.DRAFT);
         when(productDao.loadById(existing.getId())).thenReturn(existing);
-        assertThrows(AuthorizationException.class, () -> productsService.changeStatus(existing.getId(), ProductStatus.ACTIVE, requesterId));
-        verify(productDao, never()).update(any());
+        assertThrows(AuthorizationException.class, () -> productsService.changeStatus(existing.getId(), ProductStatus.ACTIVE, null));
+        verify(productDao, never()).update(any(), any());
     }
 
     @Test
     void changeStatus_WhenTransitionIsValid_ShouldPersistNewStatus() {
         final Product existing = persistedProduct(UUID.randomUUID(), requesterId, ProductStatus.DRAFT);
         when(productDao.loadById(existing.getId())).thenReturn(existing);
-        when(productDao.update(existing)).thenReturn(existing);
+        when(productDao.update(existing, null)).thenReturn(existing);
 
-        productsService.changeStatus(existing.getId(), ProductStatus.ACTIVE, requesterId);
+        productsService.changeStatus(existing.getId(), ProductStatus.ACTIVE, null);
         assertEquals(ProductStatus.ACTIVE, existing.getStatus());
-        verify(productDao, times(1)).update(existing);
+        verify(productDao, times(1)).update(existing, null);
     }
 
     @Test
     void changeStatus_WhenTransitionIsIllegal_ShouldThrowAndNeverPersist() {
         final Product existing = persistedProduct(UUID.randomUUID(), requesterId, ProductStatus.ARCHIVED);
         when(productDao.loadById(existing.getId())).thenReturn(existing);
-        assertThrows(IllegalStateException.class, () -> productsService.changeStatus(existing.getId(), ProductStatus.ACTIVE, requesterId));
-        verify(productDao, never()).update(any());
+        assertThrows(IllegalStateException.class, () -> productsService.changeStatus(existing.getId(), ProductStatus.ACTIVE, null));
+        verify(productDao, never()).update(any(), any());
     }
 
     @Test
@@ -102,11 +104,11 @@ class ProductsServiceTestCase extends AbstractCrudServiceTestCase<NewProduct, Up
         final Product existing = persistedProduct(UUID.randomUUID(), requesterId, ProductStatus.ACTIVE);
         when(productDao.loadById(existing.getId())).thenReturn(existing);
 
-        assertDoesNotThrow(() -> productsService.changeStatus(existing.getId(), ProductStatus.ACTIVE, requesterId));
+        assertDoesNotThrow(() -> productsService.changeStatus(existing.getId(), ProductStatus.ACTIVE, null));
 
         assertEquals(ProductStatus.ACTIVE, existing.getStatus());
         verify(productDao, times(1)).loadById(existing.getId());
-        verify(productDao, never()).update(any());
+        verify(productDao, never()).update(any(), any());
     }
 
     @Test
@@ -115,9 +117,9 @@ class ProductsServiceTestCase extends AbstractCrudServiceTestCase<NewProduct, Up
         when(productDao.loadById(existing.getId())).thenReturn(existing);
 
         // The same-status short-circuit must not bypass the ownership check - authorize() has to run before we ever compare statuses.
-        assertThrows(AuthorizationException.class, () -> productsService.changeStatus(existing.getId(), ProductStatus.ACTIVE, requesterId));
+        assertThrows(AuthorizationException.class, () -> productsService.changeStatus(existing.getId(), ProductStatus.ACTIVE, null));
 
-        verify(productDao, never()).update(any());
+        verify(productDao, never()).update(any(), any());
     }
 
     @Test
@@ -125,7 +127,7 @@ class ProductsServiceTestCase extends AbstractCrudServiceTestCase<NewProduct, Up
         final NewProduct newDto = createValidNewDomain();
         when(productDao.create(any())).thenAnswer(invocation -> withId(invocation.getArgument(0), UUID.randomUUID()));
 
-        final Product result = productsService.create(newDto, requesterId);
+        final Product result = productsService.create(newDto);
 
         assertNotNull(result.getSpecification());
         assertEquals(newDto.getDimensions(), result.getSpecification().getDimensions());
@@ -141,9 +143,9 @@ class ProductsServiceTestCase extends AbstractCrudServiceTestCase<NewProduct, Up
         final UpdateProduct updateDto = createUpdateDomain();
 
         when(productDao.loadById(existing.getId())).thenReturn(existing);
-        when(productDao.update(existing)).thenReturn(existing);
+        when(productDao.update(existing, null)).thenReturn(existing);
 
-        final Product result = productsService.update(existing.getId(), updateDto, requesterId);
+        final Product result = productsService.update(existing.getId(), updateDto, null);
 
         // The transformer's else-branch mutates the existing specification rather than
         // allocating a new one - this asserts that behavior directly, not just its effect.
