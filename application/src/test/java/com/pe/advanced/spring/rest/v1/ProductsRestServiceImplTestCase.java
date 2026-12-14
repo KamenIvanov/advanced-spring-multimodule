@@ -4,9 +4,8 @@ import com.pe.advanced.api.json.JsonMapperSingleton;
 import com.pe.advanced.api.rest.HeaderConstants;
 import com.pe.advanced.api.rest.RestUrl;
 import com.pe.advanced.bl.service.ProductsService;
-import com.pe.advanced.dao.api.product.ProductSort;
+import com.pe.advanced.bl.service.search.ProductQuery;
 import com.pe.advanced.dao.api.search.ResultPage;
-import com.pe.advanced.dao.api.search.SortDirection;
 import com.pe.advanced.domain.exceptions.AuthenticationException;
 import com.pe.advanced.domain.exceptions.AuthorizationException;
 import com.pe.advanced.domain.exceptions.ConflictException;
@@ -29,8 +28,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -165,7 +164,7 @@ class ProductsRestServiceImplTestCase {
      */
     @Test
     void translatesTheFirstPageToTheFirstIndex() throws Exception {
-        when(productsService.getOwnProducts(anyInt(), anyInt(), any(), any(), any()))
+        when(productsService.getOwnProducts(any()))
                 .thenReturn(new ResultPage<>(0, 0L, List.of()));
 
         mockMvc.perform(get(RestUrl.SECURED_PRODUCTS)
@@ -173,21 +172,26 @@ class ProductsRestServiceImplTestCase {
                         .param("size", "20"))
                 .andExpect(status().isOk());
 
-        final var page = ArgumentCaptor.forClass(Integer.class);
-        final var size = ArgumentCaptor.forClass(Integer.class);
-        verify(productsService).getOwnProducts(page.capture(), size.capture(),
-                any(ProductSort.class), any(SortDirection.class), any());
+        final var query = ArgumentCaptor.forClass(ProductQuery.class);
+        verify(productsService).getOwnProducts(query.capture());
 
-        assertEquals(0, page.getValue());
-        assertEquals(20, size.getValue());
+        assertEquals(0, query.getValue().page());
+        assertEquals(20, query.getValue().size());
     }
 
+    /**
+     * The bound is declared on the contract's parameter object rather than checked here, so this
+     * asserts the detail as well as the status: a violation in a query string binds and fails as
+     * a {@code BindException}, which no inherited handler covers, and the symptom of getting that
+     * wrong is a 500 rather than a silence.
+     */
     @Test
     void refusesAPageBelowTheFirstOne() throws Exception {
         mockMvc.perform(get(RestUrl.SECURED_PRODUCTS)
                         .param("page", "0"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400));
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'page'")));
     }
 
     @Test
@@ -195,7 +199,72 @@ class ProductsRestServiceImplTestCase {
         mockMvc.perform(get(RestUrl.SECURED_PRODUCTS)
                         .param("size", "101"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400));
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'size'")));
+    }
+
+    /**
+     * Neither instant is wrong on its own, which is the whole point: only their order is, and a
+     * constraint handed one field at a time cannot see it. The violation has no field to name,
+     * so it arrives as a global error, and reading only the field errors would answer 400 with
+     * an empty detail.
+     */
+    @Test
+    void refusesADateRangeThatEndsBeforeItBegins() throws Exception {
+        mockMvc.perform(get(RestUrl.SECURED_PRODUCTS)
+                        .param("createdAfter", "2026-03-04T05:06:07.008Z")
+                        .param("createdBefore", "2026-01-02T03:04:05.006Z"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'createdAfter'")))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'createdBefore'")));
+    }
+
+    /**
+     * An instant Spring cannot parse fails while binding rather than while validating, and lands
+     * in the same binding result as a violated constraint. Before the handler covered that
+     * result, this was a 500.
+     */
+    @Test
+    void refusesAnInstantItCannotParse() throws Exception {
+        mockMvc.perform(get(RestUrl.SECURED_PRODUCTS)
+                        .param("createdAfter", "the fourth of March"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'createdAfter'")));
+    }
+
+    /**
+     * One end of the range is a complete request. Everything created since a date is the ordinary
+     * way to ask, and the missing end must not be reported as a mistake.
+     */
+    @Test
+    void acceptsARangeWithOnlyOneEnd() throws Exception {
+        when(productsService.getOwnProducts(any()))
+                .thenReturn(new ResultPage<>(0, 0L, List.of()));
+
+        mockMvc.perform(get(RestUrl.SECURED_PRODUCTS)
+                        .param("createdAfter", "2026-01-02T03:04:05.006Z"))
+                .andExpect(status().isOk());
+
+        final var query = ArgumentCaptor.forClass(ProductQuery.class);
+        verify(productsService).getOwnProducts(query.capture());
+
+        assertEquals(Instant.parse("2026-01-02T03:04:05.006Z"), query.getValue().createdAfter());
+        assertNull(query.getValue().createdBefore());
+    }
+
+    /**
+     * Both arguments are wrong, and both are reported. One violation at a time turns a single
+     * mistake into a conversation.
+     */
+    @Test
+    void reportsEveryPagingArgumentItRefuses() throws Exception {
+        mockMvc.perform(get(RestUrl.SECURED_PRODUCTS)
+                        .param("page", "0")
+                        .param("size", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'page'")))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'size'")));
     }
 
     /**

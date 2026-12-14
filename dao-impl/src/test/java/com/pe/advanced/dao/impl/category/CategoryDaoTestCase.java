@@ -14,6 +14,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -24,6 +26,28 @@ class CategoryDaoTestCase extends AbstractSearchableTestCase<UUID, Category, Cat
 
     @Autowired
     private CategoryDao categoryDao;
+
+    /**
+     * Nothing in this DAO mentions a creation range. The fields are on the shared parameter
+     * object and the predicates are built by the searchable DAO itself, which is the whole point
+     * of putting them there: a filter that exists on the type works, rather than being accepted
+     * and ignored by every implementation that forgot it.
+     */
+    @Test
+    void testSearchByCreationRangeWithoutACategorySpecificPredicate() {
+        saved("Winter Jackets", CategoryStatus.INACTIVE);
+        saved("Summer Shoes", CategoryStatus.INACTIVE);
+
+        final var laterToday = Instant.now().plus(1, ChronoUnit.HOURS);
+
+        final var created = searchAll();
+        created.setCreatedBefore(laterToday);
+        assertEquals(2, categoryDao.search(created).elements().size());
+
+        final var notYetCreated = searchAll();
+        notYetCreated.setCreatedAfter(laterToday);
+        assertEquals(0, categoryDao.search(notYetCreated).elements().size());
+    }
 
     @ParameterizedTest
     @EnumSource(CategoryStatus.class)
