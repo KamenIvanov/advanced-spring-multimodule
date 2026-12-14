@@ -7,8 +7,12 @@ import com.pe.advanced.domain.exceptions.NotFoundException;
 import com.pe.advanced.domain.exceptions.ValidationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.validation.BindException;
+import org.springframework.validation.BindingResult;
+import org.springframework.validation.FieldError;
 import org.springframework.http.*;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -19,6 +23,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @RestControllerAdvice
 public class GeneralExceptionHandler extends ResponseEntityExceptionHandler {
@@ -70,15 +75,62 @@ public class GeneralExceptionHandler extends ResponseEntityExceptionHandler {
             HttpStatusCode status,
             WebRequest request
     ) {
-        final var fields = e.getBindingResult().getFieldErrors().stream()
-                .map(error -> "'" + error.getField() + "' " + error.getDefaultMessage())
+        final var violations = describe(e.getBindingResult());
+
+        logger.warn("Rejected body: {}", violations);
+
+        final var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, violations);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+    }
+
+    /**
+     * The same constraints, broken in a query string rather than in a body.
+     * <p>
+     * A parameter object bound with {@code @ModelAttribute} fails as a {@link BindException},
+     * which the base class does not handle at all, so without this method a page below the first
+     * one would reach the catch-all below and answer 500 for what is plainly a bad request. The
+     * exception above is a subclass of this one, and a handler declared for the exact type wins
+     * over a handler declared for its parent, so bodies keep their own method and everything else
+     * that binds and validates arrives here.
+     */
+    @ExceptionHandler({BindException.class})
+    public final ProblemDetail handleException(BindException e) {
+        final var violations = describe(e.getBindingResult());
+        logger.warn("Rejected request arguments: {}", violations);
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, violations);
+    }
+
+    /**
+     * Every violation in one sentence, the field ones named and the rest not.
+     * <p>
+     * A constraint declared on a class rather than on a field has no field to name - it is a rule
+     * about the relationship between two of them - and arrives as a global error. Reading only
+     * the field errors, which is what this handler did until a class-level constraint existed,
+     * answers such a violation with 400 and an empty detail.
+     */
+    private static String describe(FieldError error) {
+        if (!error.isBindingFailure()) {
+            return "'" + error.getField() + "' " + error.getDefaultMessage();
+        }
+
+        // A value that could not be converted at all fails before any constraint is consulted,
+        // and Spring's own message for it describes the failure to whoever wrote the server: two
+        // Java type names, the property repeated three times, and the annotations that happen to
+        // sit on the target type. None of that is the caller's business, and the caller is the
+        // one reading this.
+        return "'" + error.getField() + "' cannot be read from '" + error.getRejectedValue() + "'";
+    }
+
+    private static String describe(BindingResult result) {
+        final var fields = result.getFieldErrors().stream()
+                .map(GeneralExceptionHandler::describe);
+
+        final var globals = result.getGlobalErrors().stream()
+                .map(DefaultMessageSourceResolvable::getDefaultMessage);
+
+        return Stream.concat(fields, globals)
                 .sorted()
                 .collect(Collectors.joining(", "));
-
-        logger.warn("Rejected body: {}", fields);
-
-        final var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, fields);
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
     }
 
     @ExceptionHandler({ValidationException.class})

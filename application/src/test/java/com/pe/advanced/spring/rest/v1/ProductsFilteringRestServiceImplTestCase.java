@@ -94,11 +94,16 @@ class ProductsFilteringRestServiceImplTestCase {
                 .andExpect(jsonPath("$.status").value(404));
     }
 
+    /**
+     * The same constraint on the same parameter object, reached through the public resource:
+     * both listings bind one type, so the rule is declared once and holds in both places.
+     */
     @Test
     void refusesAPageBelowTheFirstOne() throws Exception {
         mockMvc.perform(get(RestUrl.PRODUCTS).param("page", "0"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400));
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'page'")));
     }
 
     private static Product product(UUID id) {

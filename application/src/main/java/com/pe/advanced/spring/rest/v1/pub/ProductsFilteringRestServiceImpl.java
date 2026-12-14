@@ -7,9 +7,7 @@ import com.pe.advanced.api.rest.search.ProductSearchParametersDto;
 import com.pe.advanced.bl.service.ProductsService;
 import com.pe.advanced.spring.transformers.product.ProductDescriptionTransformer;
 import com.pe.advanced.spring.transformers.product.ProductsDescriptionsTransformer;
-import com.pe.advanced.spring.rest.v1.search.PageArguments;
-import com.pe.advanced.spring.transformers.search.ProductSortOptionTransformer;
-import com.pe.advanced.spring.transformers.SortDirectionTransformer;
+import com.pe.advanced.spring.transformers.search.ProductQueryTransformer;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -31,13 +29,7 @@ public class ProductsFilteringRestServiceImpl implements ProductsFilteringRestSe
 
     @Override
     public ProductsDescriptionsDto getProducts(ProductSearchParametersDto parameters) {
-        final var page = productsService.getProducts(
-                PageArguments.index(parameters.getPage()),
-                PageArguments.size(parameters.getSize()),
-                ProductSortOptionTransformer.instance.createInput(parameters.getSort()),
-                SortDirectionTransformer.instance.createInput(parameters.getDirection()),
-                parameters.getQuery()
-        );
+        final var page = productsService.getProducts(ProductQueryTransformer.instance.createOutput(parameters));
         return ProductsDescriptionsTransformer.instance.createOutput(page);
     }
 
