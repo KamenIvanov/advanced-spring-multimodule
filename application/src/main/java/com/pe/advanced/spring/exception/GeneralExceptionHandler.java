@@ -12,6 +12,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.BindingResult;
+import org.springframework.validation.FieldError;
 import org.springframework.http.*;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -107,9 +108,22 @@ public class GeneralExceptionHandler extends ResponseEntityExceptionHandler {
      * the field errors, which is what this handler did until a class-level constraint existed,
      * answers such a violation with 400 and an empty detail.
      */
+    private static String describe(FieldError error) {
+        if (!error.isBindingFailure()) {
+            return "'" + error.getField() + "' " + error.getDefaultMessage();
+        }
+
+        // A value that could not be converted at all fails before any constraint is consulted,
+        // and Spring's own message for it describes the failure to whoever wrote the server: two
+        // Java type names, the property repeated three times, and the annotations that happen to
+        // sit on the target type. None of that is the caller's business, and the caller is the
+        // one reading this.
+        return "'" + error.getField() + "' cannot be read from '" + error.getRejectedValue() + "'";
+    }
+
     private static String describe(BindingResult result) {
         final var fields = result.getFieldErrors().stream()
-                .map(error -> "'" + error.getField() + "' " + error.getDefaultMessage());
+                .map(GeneralExceptionHandler::describe);
 
         final var globals = result.getGlobalErrors().stream()
                 .map(DefaultMessageSourceResolvable::getDefaultMessage);

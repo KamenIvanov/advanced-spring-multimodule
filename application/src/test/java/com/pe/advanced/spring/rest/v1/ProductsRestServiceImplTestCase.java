@@ -15,6 +15,7 @@ import com.pe.advanced.domain.product.ProductStatus;
 import com.pe.advanced.spring.exception.GeneralExceptionHandler;
 import com.pe.advanced.spring.rest.v1.precondition.IfMatchVersionProvider;
 import com.pe.advanced.spring.rest.v1.secured.ProductsRestServiceImpl;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -82,7 +83,7 @@ class ProductsRestServiceImplTestCase {
 
         mockMvc.perform(get(RestUrl.SECURED_PRODUCTS + "/{id}", product.getId()))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"price\":\"19.90\"")))
+                .andExpect(content().string(Matchers.containsString("\"price\":\"19.90\"")))
                 .andExpect(jsonPath("$.createdAt").value("2026-01-02T03:04:05.006Z"));
     }
 
@@ -191,7 +192,7 @@ class ProductsRestServiceImplTestCase {
                         .param("page", "0"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'page'")));
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("'page'")));
     }
 
     @Test
@@ -200,7 +201,7 @@ class ProductsRestServiceImplTestCase {
                         .param("size", "101"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'size'")));
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("'size'")));
     }
 
     /**
@@ -216,21 +217,29 @@ class ProductsRestServiceImplTestCase {
                         .param("createdBefore", "2026-01-02T03:04:05.006Z"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'createdAfter'")))
-                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'createdBefore'")));
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("'createdAfter'")))
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("'createdBefore'")));
     }
 
     /**
      * An instant Spring cannot parse fails while binding rather than while validating, and lands
      * in the same binding result as a violated constraint. Before the handler covered that
      * result, this was a 500.
+     * <p>
+     * Spring's own message for a conversion failure is written for whoever wrote the server: it
+     * names the Java types involved and the annotations sitting on the target. Passing it
+     * through would tell a client what the server is built out of, so what it asserts here is
+     * as much what the response does not say as what it does.
      */
     @Test
     void refusesAnInstantItCannotParse() throws Exception {
         mockMvc.perform(get(RestUrl.SECURED_PRODUCTS)
                         .param("createdAfter", "the fourth of March"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'createdAfter'")));
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("'createdAfter'")))
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("the fourth of March")))
+                .andExpect(jsonPath("$.detail").value(Matchers.not(Matchers.containsString("java."))))
+                .andExpect(jsonPath("$.detail").value(Matchers.not(Matchers.containsString("io.swagger"))));
     }
 
     /**
@@ -263,8 +272,8 @@ class ProductsRestServiceImplTestCase {
                         .param("page", "0")
                         .param("size", "0"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'page'")))
-                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'size'")));
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("'page'")))
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("'size'")));
     }
 
     /**
@@ -279,7 +288,7 @@ class ProductsRestServiceImplTestCase {
                         .contentType("application/json")
                         .content("{\"name\":\"A\",\"sku\":\"B\",\"price\":\"1.00\",\"dimensions\":\"10x10x10cm\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("'weight'")));
+                .andExpect(jsonPath("$.detail").value(Matchers.containsString("'weight'")));
     }
 
     private static Product product(UUID id, UUID owner) {
