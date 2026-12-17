@@ -35,10 +35,9 @@ public class CategoryDaoImpl extends SearchableDaoImpl<
                 predicates.add(cb.like(cb.lower(root.get("name")), "%" + params.getName().toLowerCase() + "%"));
             }
 
-            if (params.getStatus() != null) {
-                predicates.add(cb.equal(
-                        root.get("status"),
-                        CategoryStatusTransformer.instance.createInput(params.getStatus())
+            if (params.getStatuses() != null && !params.getStatuses().isEmpty()) {
+                predicates.add(root.get("status").in(
+                        params.getStatuses().stream().map(CategoryStatusTransformer.instance::createInput).toList()
                 ));
             }
 
