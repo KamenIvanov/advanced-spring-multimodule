@@ -18,6 +18,7 @@ public class CategoryAsserter extends AbstractAuditableDeepEqualsAsserter<Catego
         super.assertDeepEquals(expected, actual);
 
         assertEquals(expected.getName(), actual.getName());
+        assertEquals(expected.getDescription(), actual.getDescription());
         assertEquals(expected.getStatus(), actual.getStatus());
     }
 }

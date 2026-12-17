@@ -22,6 +22,8 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import tools.jackson.core.JacksonException;
+
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -29,6 +31,8 @@ import java.util.stream.Stream;
 public class GeneralExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger logger = LoggerFactory.getLogger(GeneralExceptionHandler.class);
+
+    private static final String UNREADABLE_BODY = "Request body could not be read.";
 
     /**
      * A malformed path variable or request parameter is a bad request. The requester's
@@ -44,6 +48,10 @@ public class GeneralExceptionHandler extends ResponseEntityExceptionHandler {
     /**
      * The request body could not be parsed at all - this fails before any domain object
      * exists to validate, which is why it is handled here rather than in the service layer.
+     * <p>
+     * A whole body refused for one bad value is the ordinary case in a batch, and "the body
+     * could not be read" is a poor answer when the body held a hundred identifications. The
+     * parser knows which one it was, so the response says so.
      */
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
@@ -53,8 +61,37 @@ public class GeneralExceptionHandler extends ResponseEntityExceptionHandler {
             WebRequest request
     ) {
         logger.warn("Unreadable request body: {}", e.getMessage());
-        final var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request body could not be read.");
+
+        final var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, describeUnreadable(e));
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+    }
+
+    /**
+     * Where the parser gave up, named the way the caller wrote it.
+     * <p>
+     * The path is built from the parser's own references rather than from its message, because
+     * the message is written in Java: it names the types it was constructing, and those are not
+     * the caller's business. A reference is either a property or a position in a collection, so
+     * what comes out of this is the shape the caller sent, as in {@code productIds[42]}.
+     */
+    private static String describeUnreadable(HttpMessageNotReadableException e) {
+        if (!(e.getCause() instanceof JacksonException cause)) {
+            return UNREADABLE_BODY;
+        }
+
+        final var path = new StringBuilder();
+        for (final var reference : cause.getPath()) {
+            if (reference.getPropertyName() != null) {
+                if (!path.isEmpty()) {
+                    path.append('.');
+                }
+                path.append(reference.getPropertyName());
+            } else if (reference.getIndex() >= 0) {
+                path.append('[').append(reference.getIndex()).append(']');
+            }
+        }
+
+        return path.isEmpty() ? UNREADABLE_BODY : "'" + path + "' could not be read.";
     }
 
     @ExceptionHandler({ DataIntegrityViolationException.class })

@@ -3,11 +3,11 @@ package com.pe.advanced.bl.service.impl.product;
 import com.pe.advanced.bl.service.ProductsService;
 import com.pe.advanced.bl.service.impl.AbstractCrudService;
 import com.pe.advanced.bl.service.search.ProductQuery;
+import com.pe.advanced.bl.transformer.search.ProductSearchParamsTransformer;
 import com.pe.advanced.bl.transformer.product.NewProductTransformer;
 import com.pe.advanced.bl.transformer.product.UpdateProductTransformer;
 import com.pe.advanced.dao.api.category.assignment.CategoryAssignmentDao;
 import com.pe.advanced.dao.api.product.ProductDao;
-import com.pe.advanced.dao.api.product.ProductSearchParams;
 import com.pe.advanced.dao.api.search.ResultPage;
 import com.pe.advanced.domain.exceptions.AuthorizationException;
 import com.pe.advanced.domain.exceptions.NotFoundException;
@@ -49,7 +49,7 @@ public class ProductsServiceImpl extends AbstractCrudService<NewProduct, UpdateP
     @Override
     @Transactional(readOnly = true)
     public ResultPage<Product> getProducts(ProductQuery query) {
-        final var params = params(query);
+        final var params = ProductSearchParamsTransformer.instance.createOutput(query);
         params.setStatuses(PUBLISHED);
         return getDao().search(params);
     }
@@ -57,7 +57,7 @@ public class ProductsServiceImpl extends AbstractCrudService<NewProduct, UpdateP
     @Override
     @Transactional(readOnly = true)
     public ResultPage<Product> getOwnProducts(ProductQuery query) {
-        final var params = params(query);
+        final var params = ProductSearchParamsTransformer.instance.createOutput(query);
         params.setCreatedById(requesterId());
         return getDao().search(params);
     }
@@ -111,27 +111,5 @@ public class ProductsServiceImpl extends AbstractCrudService<NewProduct, UpdateP
         if (!domain.getCreatedById().equals(requesterId)) {
             throw new AuthorizationException(UNAUTHORIZED);
         }
-    }
-
-    /**
-     * An absent sort field or direction keeps whatever the parameter object defaults to, rather
-     * than overwriting it with null.
-     */
-    private static ProductSearchParams params(ProductQuery query) {
-        final var params = new ProductSearchParams();
-        params.setPage(query.page());
-        params.setSize(query.size());
-        params.setName(query.name());
-        params.setCreatedAfter(query.createdAfter());
-        params.setCreatedBefore(query.createdBefore());
-
-        if (query.sort() != null) {
-            params.setSortBy(query.sort());
-        }
-        if (query.direction() != null) {
-            params.setSortDirection(query.direction());
-        }
-
-        return params;
     }
 }

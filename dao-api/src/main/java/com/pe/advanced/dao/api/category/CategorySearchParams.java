@@ -3,10 +3,12 @@ package com.pe.advanced.dao.api.category;
 import com.pe.advanced.dao.api.search.AbstractCreatableParams;
 import com.pe.advanced.domain.category.CategoryStatus;
 
+import java.util.Set;
+
 public class CategorySearchParams extends AbstractCreatableParams<CategorySort> {
 
     private String name;
-    private CategoryStatus status;
+    private Set<CategoryStatus> statuses;
 
     public String getName() {
         return name;
@@ -16,11 +18,11 @@ public class CategorySearchParams extends AbstractCreatableParams<CategorySort> 
         this.name = name;
     }
 
-    public CategoryStatus getStatus() {
-        return status;
+    public Set<CategoryStatus> getStatuses() {
+        return statuses;
     }
 
-    public void setStatus(CategoryStatus status) {
-        this.status = status;
+    public void setStatuses(Set<CategoryStatus> statuses) {
+        this.statuses = statuses;
     }
 }

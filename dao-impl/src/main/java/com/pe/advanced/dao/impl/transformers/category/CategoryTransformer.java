@@ -17,6 +17,7 @@ public class CategoryTransformer extends AbstractAuditableEntityTransformer<Cate
         super.copyToInput(dest, source);
 
         source.setName(dest.getName());
+        source.setDescription(dest.getDescription());
         source.setStatus(CategoryStatusTransformer.instance.createInput(dest.getStatus()));
     }
 
@@ -25,6 +26,7 @@ public class CategoryTransformer extends AbstractAuditableEntityTransformer<Cate
         super.copyToOutput(source, dest);
 
         dest.setName(source.getName());
+        dest.setDescription(source.getDescription());
     }
 
     @Override

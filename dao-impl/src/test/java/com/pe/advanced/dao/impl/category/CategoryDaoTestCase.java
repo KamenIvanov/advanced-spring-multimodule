@@ -56,7 +56,7 @@ class CategoryDaoTestCase extends AbstractSearchableTestCase<UUID, Category, Cat
             saved("Category " + each, each);
         }
         final var params = searchAll();
-        params.setStatus(status);
+        params.setStatuses(java.util.Set.of(status));
 
         final var result = categoryDao.search(params);
 
@@ -143,6 +143,7 @@ class CategoryDaoTestCase extends AbstractSearchableTestCase<UUID, Category, Cat
         category.setCreatedById(UUID.randomUUID());
         category.setUpdatedById(UUID.randomUUID());
         category.setName("Simple Category name");
+        category.setDescription("What this category is for.");
         return category;
     }
 
