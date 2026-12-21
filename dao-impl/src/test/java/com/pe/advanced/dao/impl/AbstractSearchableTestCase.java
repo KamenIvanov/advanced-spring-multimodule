@@ -1,7 +1,7 @@
 package com.pe.advanced.dao.impl;
 
 import com.pe.advanced.dao.api.CrudDao;
-import com.pe.advanced.dao.api.search.AbstractParams;
+import com.pe.advanced.dao.api.search.AbstractCreatableParams;
 import com.pe.advanced.dao.api.search.ResultPage;
 import com.pe.advanced.dao.api.search.SearchableDao;
 import com.pe.advanced.dao.api.search.SortBy;
@@ -17,7 +17,7 @@ public abstract class AbstractSearchableTestCase<
         ID,
         Domain extends AbstractCreatable<ID>,
         Dao extends CrudDao<ID, Domain> & SearchableDao<Domain, Params>,
-        Params extends AbstractParams<? extends SortBy>
+        Params extends AbstractCreatableParams<? extends SortBy>
     > extends AbstractCrudTestCase<ID, Domain, Dao> {
 
     @Test

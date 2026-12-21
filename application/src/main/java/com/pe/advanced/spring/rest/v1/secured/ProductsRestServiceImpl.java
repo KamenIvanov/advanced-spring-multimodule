@@ -15,9 +15,7 @@ import com.pe.advanced.spring.transformers.product.ProductStatusTransformer;
 import com.pe.advanced.spring.transformers.product.ProductTransformer;
 import com.pe.advanced.spring.transformers.product.ProductsTransformer;
 import com.pe.advanced.spring.transformers.product.UpdateProductTransformer;
-import com.pe.advanced.spring.rest.v1.search.PageArguments;
-import com.pe.advanced.spring.transformers.search.ProductSortOptionTransformer;
-import com.pe.advanced.spring.transformers.SortDirectionTransformer;
+import com.pe.advanced.spring.transformers.search.ProductQueryTransformer;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -37,13 +35,7 @@ public class ProductsRestServiceImpl extends AbstractRestServiceImpl<ProductsSer
 
     @Override
     public ProductsDto getOwnProducts(ProductSearchParametersDto parameters) {
-        final var page = getServiceWorker().getOwnProducts(
-                PageArguments.index(parameters.getPage()),
-                PageArguments.size(parameters.getSize()),
-                ProductSortOptionTransformer.instance.createInput(parameters.getSort()),
-                SortDirectionTransformer.instance.createInput(parameters.getDirection()),
-                parameters.getQuery()
-        );
+        final var page = getServiceWorker().getOwnProducts(ProductQueryTransformer.instance.createOutput(parameters));
         return ProductsTransformer.instance.createOutput(page);
     }
 

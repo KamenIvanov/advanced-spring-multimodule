@@ -1,8 +1,7 @@
 package com.pe.advanced.bl.service;
 
-import com.pe.advanced.dao.api.product.ProductSort;
+import com.pe.advanced.bl.service.search.ProductQuery;
 import com.pe.advanced.dao.api.search.ResultPage;
-import com.pe.advanced.dao.api.search.SortDirection;
 import com.pe.advanced.domain.product.NewProduct;
 import com.pe.advanced.domain.product.Product;
 import com.pe.advanced.domain.product.ProductStatus;
@@ -15,18 +14,17 @@ public interface ProductsService extends CrudService<NewProduct, UpdateProduct, 
     /**
      * The catalogue as anybody may read it. No requester, and therefore no ownership filter.
      * <p>
-     * The criteria arrive as values rather than as the search layer's parameter object, so that
-     * nothing above this interface can express a filter this interface did not offer.
-     *
-     * @param query text contained in the product's name, or null to match every name
+     * The criteria arrive as this layer's own type rather than as the search layer's parameter
+     * object, so that nothing above this interface can express a filter this interface did not
+     * offer.
      */
-    ResultPage<Product> getProducts(int page, int size, ProductSort sort, SortDirection direction, String query);
+    ResultPage<Product> getProducts(ProductQuery query);
 
     /**
      * The same search, narrowed to what the current caller created. The ownership filter is
      * built here rather than passed in, so that no caller can widen it.
      */
-    ResultPage<Product> getOwnProducts(int page, int size, ProductSort sort, SortDirection direction, String query);
+    ResultPage<Product> getOwnProducts(ProductQuery query);
 
     /**
      * One product for the catalogue. Unlike {@link #loadById(UUID, UUID)} this performs no

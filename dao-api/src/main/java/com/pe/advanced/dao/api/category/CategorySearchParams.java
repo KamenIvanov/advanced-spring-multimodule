@@ -1,9 +1,9 @@
 package com.pe.advanced.dao.api.category;
 
-import com.pe.advanced.dao.api.search.AbstractParams;
+import com.pe.advanced.dao.api.search.AbstractCreatableParams;
 import com.pe.advanced.domain.category.CategoryStatus;
 
-public class CategorySearchParams extends AbstractParams<CategorySort> {
+public class CategorySearchParams extends AbstractCreatableParams<CategorySort> {
 
     private String name;
     private CategoryStatus status;
