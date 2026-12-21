@@ -2,14 +2,13 @@ package com.pe.advanced.bl.service.impl.category;
 
 import com.pe.advanced.bl.service.CategoriesService;
 import com.pe.advanced.bl.service.impl.AbstractCrudService;
+import com.pe.advanced.bl.service.search.CategoryQuery;
+import com.pe.advanced.bl.transformer.search.CategorySearchParamsTransformer;
 import com.pe.advanced.bl.transformer.category.NewCategoryTransformer;
 import com.pe.advanced.bl.transformer.category.UpdateCategoryTransformer;
 import com.pe.advanced.dao.api.category.CategoryDao;
-import com.pe.advanced.dao.api.category.CategorySearchParams;
-import com.pe.advanced.dao.api.category.CategorySort;
 import com.pe.advanced.dao.api.category.assignment.CategoryAssignmentDao;
 import com.pe.advanced.dao.api.search.ResultPage;
-import com.pe.advanced.dao.api.search.SortDirection;
 import com.pe.advanced.domain.category.Category;
 import com.pe.advanced.domain.category.CategoryStatus;
 import com.pe.advanced.domain.category.NewCategory;
@@ -19,9 +18,17 @@ import com.pe.advanced.domain.requester.CurrentRequesterProvider;
 import com.pe.advanced.domain.transformers.Transformer;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.UUID;
 
 public class CategoriesServiceImpl extends AbstractCrudService<NewCategory, UpdateCategory, Category, CategoryDao> implements CategoriesService {
+
+    /**
+     * What an anonymous reader may see. Archived is excluded because nothing can be assigned to
+     * one, so offering it in a list a caller chooses from is an invitation to a 409.
+     */
+    private static final Set<CategoryStatus> USABLE = EnumSet.complementOf(EnumSet.of(CategoryStatus.ARCHIVED));
 
     private final CategoryAssignmentDao assignmentDao;
 
@@ -39,14 +46,11 @@ public class CategoriesServiceImpl extends AbstractCrudService<NewCategory, Upda
 
     @Override
     @Transactional(readOnly = true)
-    public ResultPage<Category> getCategories(int page, int size, CategorySort sort, SortDirection direction) {
-        final var query = new CategorySearchParams();
-        query.setPage(page);
-        query.setSize(size);
-        query.setSortBy(sort);
-        query.setSortDirection(direction);
+    public ResultPage<Category> getCategories(CategoryQuery query) {
+        final var params = CategorySearchParamsTransformer.instance.createOutput(query);
+        params.setStatuses(USABLE);
 
-        return getDao().search(query);
+        return getDao().search(params);
     }
 
     @Override

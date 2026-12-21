@@ -2,7 +2,7 @@ package com.pe.advanced.spring.transformers.search;
 
 import com.pe.advanced.api.rest.search.ProductSearchParametersDto;
 import com.pe.advanced.bl.service.search.ProductQuery;
-import com.pe.advanced.domain.transformers.Transformer;
+import com.pe.advanced.domain.transformers.AbstractTransformer;
 import com.pe.advanced.spring.rest.v1.search.PageArguments;
 import com.pe.advanced.spring.transformers.SortDirectionTransformer;
 
@@ -14,7 +14,7 @@ import com.pe.advanced.spring.transformers.SortDirectionTransformer;
  * zero-based index the search layer counts in on the way through, which is the last thing
  * {@link PageArguments} still does.
  */
-public class ProductQueryTransformer implements Transformer<ProductSearchParametersDto, ProductQuery> {
+public class ProductQueryTransformer extends AbstractTransformer<ProductSearchParametersDto, ProductQuery> {
 
     public static final ProductQueryTransformer instance = new ProductQueryTransformer();
 

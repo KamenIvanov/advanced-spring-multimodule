@@ -8,6 +8,7 @@ import java.util.UUID;
 public class Category extends AbstractAuditable<UUID> {
 
     private String name;
+    private String description;
     private CategoryStatus status = CategoryStatus.INACTIVE;
 
     public Category() {
@@ -25,6 +26,18 @@ public class Category extends AbstractAuditable<UUID> {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    /**
+     * What the category is for, in a sentence a seller reads before choosing it. Optional: a
+     * name that explains itself needs nothing more.
+     */
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
     }
 
     public CategoryStatus getStatus() {

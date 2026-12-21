@@ -13,4 +13,6 @@ public sealed interface ProductAssignmentResult {
     record ProductNotFound(UUID productId) implements ProductAssignmentResult { }
 
     record ProductArchived(UUID productId) implements ProductAssignmentResult { }
+
+    UUID productId();
 }
